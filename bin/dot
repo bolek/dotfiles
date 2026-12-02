@@ -49,9 +49,24 @@ load_localrc() {
 # Update the dotfiles themselves (and the private overlay, if cloned) first, so
 # the rest of this run uses the latest Brewfiles and installers. --ff-only never
 # merges: a repo with local commits fails this step and is left alone.
+# A clone made before the GitHub default branch moved from master to main still
+# has a local master that tracks a deleted origin/master. Move it to main.
+# Does nothing unless origin has main and no longer has master.
+master_to_main() {
+  git -C "$1" fetch -q --prune origin &&
+    git -C "$1" rev-parse -q --verify refs/remotes/origin/main >/dev/null &&
+    ! git -C "$1" rev-parse -q --verify refs/remotes/origin/master >/dev/null &&
+    git -C "$1" branch -m master main &&
+    git -C "$1" branch -u origin/main main >/dev/null &&
+    git -C "$1" remote set-head origin -a >/dev/null
+}
+
 pull_repos() {
   for repo in "$ZSH" "${DOTFILES_PRIVATE:-$HOME/.dotfiles-private}"; do
     [ -d "$repo/.git" ] || continue
+    if [ "$(git -C "$repo" branch --show-current)" = master ]; then
+      master_to_main "$repo" && echo "› $repo: renamed local master to main"
+    fi
     case $repo in
       "$HOME"/*) short="~${repo#"$HOME"}" ;;
       *) short=$repo ;;
