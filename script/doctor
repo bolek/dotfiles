@@ -37,6 +37,8 @@ advise() {
   fi
 }
 
+# every tool in the global config has its version installed
+mise_installed() { [ -z "$(mise -C "$HOME" ls --missing 2>/dev/null)" ]; }
 links_to() { [ "$(readlink "$1")" = "$2" ]; }
 firewall_on() { /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate | grep -q enabled; }
 touch_id_sudo() { grep -q '^auth.*pam_tid' /etc/pam.d/sudo_local; }
@@ -116,6 +118,9 @@ fi
 section "tools"
 check "Claude Code is installed" "run dot" claude_installed
 check "mise is installed" "run dot" command -v mise
+check "~/.config/mise/config.toml links to the repo" "run dot" links_to "$HOME/.config/mise/config.toml" "$ZSH/mise/config.toml"
+advise "no ~/.tool-versions (it overrides the global versions)" "run dot" test ! -e "$HOME/.tool-versions"
+check "global mise tools are installed" "run dot" mise_installed
 
 echo ""
 if [ "$fails" -gt 0 ]; then
