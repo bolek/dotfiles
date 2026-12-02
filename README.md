@@ -6,23 +6,93 @@ nothing secret or employer-internal goes in here.
 
 ## new machine
 
+### 1. prepare macOS
+
+1. Install all macOS updates, then restart.
+2. Turn on FileVault in **System Settings** › **Privacy & Security**. The scripts only show a warning when it is off.
+3. Install the Xcode Command Line Tools. Git does not work until you do this.
+
+   ```sh
+   xcode-select --install
+   ```
+
+### 2. bootstrap
+
 ```sh
 git clone https://github.com/bolek/dotfiles.git ~/.dotfiles
-cd ~/.dotfiles
-script/bootstrap   # asks work/personal + git identity, symlinks *.symlink into ~
-bin/dot            # git pull, homebrew, Brewfiles, every topic's install.sh, brew upgrade
+~/.dotfiles/script/bootstrap
 ```
 
-Then, by hand: sign in to 1Password and turn on Settings › Developer › Use the
-SSH agent, `gh auth login`, `claude` and `codex` logins.
+`script/bootstrap` asks for three things:
 
-Commit signing uses an SSH key from 1Password (`op-ssh-sign`), not GPG. Put the
-public key (`ssh-add -L`) in `~/.gitconfig.local` as `signingkey`, enable
-`commit.gpgsign`, and add the key to GitHub as a signing key:
-`gh ssh-key add <file> --type signing` (needs `gh auth refresh -s admin:ssh_signing_key`).
+- The profile: work or personal. It writes `DOTFILES_PROFILE` to `~/.localrc`.
+- The git name and email for this machine. On a work machine, use the work email.
+- Your password, for the `sudo` commands in `macos/set-defaults.sh`.
 
-Finally, clone `bolek/dotfiles-private` to `~/.dotfiles-private` and run `dot` again
-to link its SSH hosts and 1Password SSH agent config.
+Then it runs `dot`, which installs Homebrew, both Brewfiles and every
+`install.sh`. On a new machine this takes a long time. If a download fails,
+run `dot` again. It is safe to run more than one time. When it is done, open a
+new terminal window.
+
+### 3. sign in
+
+1. Sign in to 1Password.
+2. In 1Password, turn on **Settings** › **Developer** › **Use the SSH agent**.
+3. Make sure that the agent shows your keys: `ssh-add -l`.
+4. Log in to GitHub: `gh auth login`.
+5. Log in to Claude Code (`claude`) and to Codex (`codex login`).
+
+### 4. private overlay
+
+1. Clone the private repo:
+
+   ```sh
+   git clone https://github.com/bolek/dotfiles-private.git ~/.dotfiles-private
+   ```
+
+2. Run `dot` again. It links the private SSH hosts and the 1Password
+   `agent.toml`, and merges the private Claude Code settings.
+
+### 5. commit signing
+
+Git signs each commit with an SSH key from 1Password (`op-ssh-sign`), not GPG.
+Use one key for each 1Password account: a work key on a work machine and a
+personal key on a personal machine. Then a lost work account does not affect
+your personal commits.
+
+1. In 1Password, create an SSH key (Ed25519) in a vault that `agent.toml` lists.
+2. In `~/.gitconfig.local`, set `signingkey` to the full public key from `ssh-add -L`.
+   Keep the `ssh-ed25519 ` prefix, or git reads the value as a file path.
+3. In the same file, uncomment `[commit]` and `gpgsign = true`.
+4. Give `gh` permission to add signing keys:
+
+   ```sh
+   gh auth refresh -h github.com -s admin:ssh_signing_key
+   ```
+
+5. Add the public key to GitHub as a signing key:
+
+   ```sh
+   ssh-add -L | grep "<key title>" > /tmp/signing.pub
+   gh ssh-key add /tmp/signing.pub --type signing --title "<key title>"
+   ```
+
+6. Push a commit, then open it on GitHub. It must show **Verified**.
+
+### 6. work profile extras
+
+Do these steps only on a work machine:
+
+1. Build PostgreSQL and PostGIS with pgenv. `postgres/README.md` gives the commands.
+2. In each project, run `mise install` to get the runtime versions that the project pins.
+3. Install GAM7 in `~/bin/gam7`. The `gam` alias uses that path.
+4. Import the VPN profile into OpenVPN Connect.
+
+### 7. finish
+
+1. Log out, then log in again. Some macOS settings, such as key repeat, need this.
+2. Sign in to the other apps.
+3. Clone your projects into `~/Projects`. Then `c <Tab>` completes their names.
 
 ## keeping up to date
 
