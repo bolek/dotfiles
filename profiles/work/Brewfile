@@ -3,7 +3,6 @@
 # cloud & ops
 brew "awscli"
 brew "aws-elasticbeanstalk"
-brew "ansible"
 brew "cloudflared"
 brew "openvpn"
 brew "sslscan"
