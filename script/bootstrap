@@ -153,6 +153,66 @@ install_dotfiles () {
   done
 }
 
+OP_SOCK="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+DOTFILES_PRIVATE=${DOTFILES_PRIVATE:-$HOME/.dotfiles-private}
+DOTFILES_PRIVATE_REPO=${DOTFILES_PRIVATE_REPO:-bolek/dotfiles-private}
+
+# Log in to GitHub, with the scope that `dot signing` needs to add a key.
+setup_github () {
+  if gh auth status -h github.com >/dev/null 2>&1
+  then
+    success "GitHub: logged in"
+    return
+  fi
+  info "GitHub: log in (a browser opens)"
+  gh auth login -h github.com -p https -w -s admin:ssh_signing_key ||
+    info "GitHub login skipped: run gh auth login later"
+}
+
+# Clone the private overlay, then run the installers that read it.
+setup_private () {
+  if [ -d "$DOTFILES_PRIVATE/.git" ]
+  then
+    success "private overlay: $DOTFILES_PRIVATE"
+    return
+  fi
+  gh auth status -h github.com >/dev/null 2>&1 || return 0
+  info "cloning $DOTFILES_PRIVATE_REPO"
+  if gh repo clone "$DOTFILES_PRIVATE_REPO" "$DOTFILES_PRIVATE"
+  then
+    if ssh/install.sh && claude/install.sh
+    then
+      success "private overlay linked"
+    else
+      info "private overlay cloned, but an installer failed: run dot"
+    fi
+  else
+    info "could not clone $DOTFILES_PRIVATE_REPO: clone it later, then run dot"
+  fi
+}
+
+# Wait for the 1Password SSH agent, then set up commit signing.
+setup_signing () {
+  if [ -n "$(git config --global --includes user.signingkey)" ]
+  then
+    success "commit signing: already set up"
+    return
+  fi
+  until [ -S "$OP_SOCK" ] && SSH_AUTH_SOCK="$OP_SOCK" ssh-add -l >/dev/null 2>&1
+  do
+    user "Sign in to 1Password and turn on Settings › Developer › Use the SSH agent.\n\
+        It also needs an SSH key for signing. Press Enter to check again, or s to skip."
+    read -r -n 1 action
+    echo ''
+    if [ "$action" == "s" ]
+    then
+      info "commit signing skipped: run dot signing later"
+      return
+    fi
+  done
+  script/setup-signing || info "commit signing not finished: run dot signing later"
+}
+
 # dump factory defaults since we will be playing with these
 defaults read > ~/default-factory-settings
 
@@ -175,7 +235,13 @@ then
   else
     info "some dot steps failed: see the summary above, fix them, then run dot again"
   fi
+
+  # dot ran in its own process, so put Homebrew on PATH here too (for gh)
+  [ -x /opt/homebrew/bin/brew ] && eval "$(/opt/homebrew/bin/brew shellenv)"
+  setup_github
+  setup_private
+  setup_signing
 fi
 
 echo ''
-echo '  All installed!'
+echo '  All installed! Run `dot doctor` to see what is left.'

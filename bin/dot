@@ -9,6 +9,8 @@
 # Each run is also written to ~/Library/Logs/dotfiles/ (the newest 10 are kept).
 #   dot          run everything
 #   dot log      open the log of the last run
+#   dot doctor   check that this machine is set up (changes nothing)
+#   dot signing  set up git commit signing with a 1Password SSH key
 #
 # Everything is inside functions and the last line calls them: sh has then read
 # the whole file before the git pull below can change it.
@@ -83,9 +85,19 @@ main() {
   echo "✓ all steps OK"
 }
 
-if [ "$1" = "log" ]; then
-  exec "${PAGER:-less}" "$DOT_LOG_DIR/latest.log"
-fi
+case "$1" in
+  log) exec "${PAGER:-less}" "$DOT_LOG_DIR/latest.log" ;;
+  doctor) exec "$ZSH/script/doctor" ;;
+  signing)
+    shift
+    exec "$ZSH/script/setup-signing" "$@"
+    ;;
+  "") ;;
+  *)
+    echo "usage: dot [log|doctor|signing [key title]]" >&2
+    exit 2
+    ;;
+esac
 
 mkdir -p "$DOT_LOG_DIR"
 DOT_LOG="$DOT_LOG_DIR/dot-$(date +%Y%m%d-%H%M%S).log"
