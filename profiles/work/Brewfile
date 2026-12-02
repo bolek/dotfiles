@@ -19,6 +19,7 @@ brew "docker-compose"
 brew "pkgconf"
 brew "openssl@3"
 brew "icu4c"
+brew "icu4c@78"          # PostgreSQL 17.11 (pgenv) links this exact ICU; keep until pg is rebuilt
 brew "libxml2"
 brew "readline"
 brew "zlib"
