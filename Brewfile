@@ -14,6 +14,8 @@ brew "ripgrep"
 brew "zoxide"
 brew "yazi"              # file manager (zed/yazi_zed.zsh)
 brew "sevenzip"
+brew "curl"                # newer than macOS curl; Homebrew uses it when present
+brew "perl"                # ~/perl5 local::lib (perl/path.zsh), PostgreSQL builds
 
 # git & dev
 brew "gh"
@@ -36,4 +38,7 @@ cask "zed"
 cask "sourcetree"        # git GUI
 cask "zen"
 cask "google-chrome"     # second browser for testing
+cask "firefox"
+cask "dropbox"
+cask "spotify"
 cask "font-symbols-only-nerd-font"
