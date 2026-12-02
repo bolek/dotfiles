@@ -12,6 +12,7 @@ brew "fd"
 brew "fzf"
 brew "ripgrep"
 brew "zoxide"
+brew "duti"               # default apps (macos/set-defaults.sh)
 brew "yazi"              # file manager (zed/yazi_zed.zsh)
 brew "sevenzip"
 brew "curl"                # newer than macOS curl; Homebrew uses it when present

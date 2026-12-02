@@ -206,6 +206,24 @@ defaults write com.apple.dock autohide-time-modifier -float 0
 defaults write com.apple.dock showhidden -bool true
 
 ###############################################################################
+# Default apps                                                                #
+###############################################################################
+
+# Zen is the default browser: links and local HTML files. Types already set are
+# skipped, so macOS asks to confirm the browser change only once.
+if command -v duti >/dev/null && [ -d /Applications/Zen.app ]; then
+  for type in http https public.html public.xhtml; do
+    [ "$(duti -d "$type" 2>/dev/null)" = app.zen-browser.zen ] && continue
+    case $type in
+      public.*) duti -s app.zen-browser.zen "$type" all ;;
+      *) duti -s app.zen-browser.zen "$type" ;;
+    esac
+  done
+else
+  echo "  ! Zen or duti is not installed: run dot, then set-defaults, for the default browser"
+fi
+
+###############################################################################
 # Apps                                                                        #
 ###############################################################################
 

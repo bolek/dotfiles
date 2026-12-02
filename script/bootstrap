@@ -227,12 +227,9 @@ setup_profile
 setup_gitconfig
 install_dotfiles
 
-# If we're on a Mac, apply macOS defaults, then install and setup homebrew.
+# If we're on a Mac, install everything with dot, then apply macOS defaults.
 if [ "$(uname -s)" == "Darwin" ]
 then
-  info "setting macOS defaults"
-  macos/set-defaults.sh
-
   info "installing dependencies"
   # Run dot as its own process: it exits with its status and logs to
   # ~/Library/Logs/dotfiles/. A failed step is reported, not fatal.
@@ -245,6 +242,11 @@ then
 
   # dot ran in its own process, so put Homebrew on PATH here too (for gh)
   [ -x /opt/homebrew/bin/brew ] && eval "$(/opt/homebrew/bin/brew shellenv)"
+
+  # After dot, so the apps that set-defaults configures (Zen, duti) exist
+  info "setting macOS defaults"
+  macos/set-defaults.sh
+
   setup_github
   setup_private
   setup_signing
