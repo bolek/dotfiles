@@ -12,8 +12,8 @@
 #   dot doctor   check that this machine is set up (changes nothing)
 #   dot signing  set up git commit signing with a 1Password SSH key
 #
-# Everything is inside functions and the last line calls them: sh has then read
-# the whole file before the git pull below can change it.
+# All code is inside functions. The last line calls run and then exit, so sh
+# never reads more of this file after the git pull below can change it.
 export ZSH="$HOME/.dotfiles"
 DOT_LOG_DIR="$HOME/Library/Logs/dotfiles"
 
@@ -34,25 +34,45 @@ step() {
   fi
 }
 
+# ~/.localrc is also read by zsh, so it can hold syntax that sh can't parse.
+# sh exits on a syntax error in a sourced file, so check it first.
+# shellcheck disable=SC2329 # called through step
+load_localrc() {
+  if ! sh -n ~/.localrc; then
+    echo "  sh can't parse ~/.localrc: DOTFILES_PROFILE and DOTFILES_PRIVATE are not set"
+    return 1
+  fi
+  # shellcheck disable=SC1090
+  . ~/.localrc
+}
+
 # Update the dotfiles themselves (and the private overlay, if cloned) first, so
 # the rest of this run uses the latest Brewfiles and installers. --ff-only never
 # merges: a repo with local commits fails this step and is left alone.
 pull_repos() {
   for repo in "$ZSH" "${DOTFILES_PRIVATE:-$HOME/.dotfiles-private}"; do
     [ -d "$repo/.git" ] || continue
-    step "git pull $(echo "$repo" | sed "s#^$HOME#~#")" git -C "$repo" pull --ff-only -q
+    case $repo in
+      "$HOME"/*) short="~${repo#"$HOME"}" ;;
+      *) short=$repo ;;
+    esac
+    step "git pull $short" git -C "$repo" pull --ff-only -q
   done
 }
 
-# Report anything installed that no Brewfile lists (dry run; nothing removed)
+# Report anything installed that no Brewfile lists (dry run; nothing removed).
+# brew bundle cleanup exits 1 both when it finds extras and when it fails.
+# Extras print "Would uninstall ..." lines, so only that case counts as success.
 # shellcheck disable=SC2329 # called through step
 report_extras() {
-  all=$(mktemp)
+  all="$tmp/Brewfile.all"
+  out="$tmp/cleanup.out"
   cat "$ZSH/Brewfile" "$ZSH/profiles/${DOTFILES_PROFILE:-none}/Brewfile" 2>/dev/null >"$all"
   echo "  remove with: brew bundle cleanup --force --file=<list>"
-  brew bundle cleanup --file="$all"
-  rm -f "$all"
-  return 0 # exits non-zero when it finds extras; that's a report, not a failure
+  brew bundle cleanup --file="$all" >"$out" 2>&1
+  rc=$?
+  cat "$out"
+  [ "$rc" -eq 0 ] || grep -q '^Would ' "$out"
 }
 
 main() {
@@ -60,8 +80,7 @@ main() {
   failed=""
   echo "dot run $(date '+%Y-%m-%d %H:%M:%S') on $(hostname -s), log: $DOT_LOG"
 
-  # shellcheck disable=SC1090
-  [ -f ~/.localrc ] && . ~/.localrc
+  [ -f ~/.localrc ] && step "load ~/.localrc" load_localrc
 
   pull_repos
 
@@ -85,33 +104,53 @@ main() {
   echo "✓ all steps OK"
 }
 
-case "$1" in
-  log) exec "${PAGER:-less}" "$DOT_LOG_DIR/latest.log" ;;
-  doctor) exec "$ZSH/script/doctor" ;;
-  signing)
-    shift
-    exec "$ZSH/script/setup-signing" "$@"
-    ;;
-  "") ;;
-  *)
-    echo "usage: dot [log|doctor|signing [key title]]" >&2
-    exit 2
-    ;;
-esac
+show_log() {
+  if [ ! -e "$DOT_LOG_DIR/latest.log" ]; then
+    echo "dot: no log yet, run dot first" >&2
+    exit 1
+  fi
+  # PAGER can hold arguments (less -R), so it is split on purpose.
+  # shellcheck disable=SC2086
+  exec ${PAGER:-less -R} "$DOT_LOG_DIR/latest.log"
+}
 
-mkdir -p "$DOT_LOG_DIR"
-DOT_LOG="$DOT_LOG_DIR/dot-$(date +%Y%m%d-%H%M%S).log"
-ln -sf "$DOT_LOG" "$DOT_LOG_DIR/latest.log"
-# keep the newest 10 logs: 9 old ones plus this run
-# shellcheck disable=SC2012
-ls -1t "$DOT_LOG_DIR"/dot-*.log 2>/dev/null | tail -n +10 | while read -r old; do rm -f "$old"; done
+run() {
+  case "$1" in
+    log) show_log ;;
+    doctor) exec "$ZSH/script/doctor" ;;
+    signing)
+      shift
+      exec "$ZSH/script/setup-signing" "$@"
+      ;;
+    "") ;;
+    *)
+      echo "usage: dot [log|doctor|signing [key title]]" >&2
+      exit 2
+      ;;
+  esac
 
-# sh has no pipefail: main's exit status goes through a file past tee.
-status_file=$(mktemp)
-{
-  main 2>&1
-  echo $? >"$status_file"
-} | tee "$DOT_LOG"
-status=$(cat "$status_file")
-rm -f "$status_file"
-exit "${status:-1}"
+  mkdir -p "$DOT_LOG_DIR"
+  DOT_LOG="$DOT_LOG_DIR/dot-$(date +%Y%m%d-%H%M%S).log"
+  ln -sf "$DOT_LOG" "$DOT_LOG_DIR/latest.log"
+  # keep the newest 10 logs: 9 old ones plus this run
+  # shellcheck disable=SC2012
+  ls -1t "$DOT_LOG_DIR"/dot-*.log 2>/dev/null | tail -n +10 | while read -r old; do rm -f "$old"; done
+
+  # Output goes through tee, so commands don't see a terminal. Keep brew's
+  # colors when dot runs in one (brew's download progress bars are still lost).
+  [ -t 1 ] && export HOMEBREW_COLOR=1
+
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  trap 'exit 130' INT TERM
+
+  # sh has no pipefail: main's exit status goes through a file past tee.
+  {
+    main 2>&1
+    echo $? >"$tmp/status"
+  } | tee "$DOT_LOG"
+  status=$(cat "$tmp/status" 2>/dev/null)
+  return "${status:-1}"
+}
+
+run "$@"; exit
