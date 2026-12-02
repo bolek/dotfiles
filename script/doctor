@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+#
+# dot doctor: check that this machine is set up. Changes nothing.
+# Each ✗ comes with the fix. Exits 1 if any check fails.
+# shellcheck disable=SC2088 # "~" in labels is display text, not a path
+
+ZSH="$HOME/.dotfiles"
+# shellcheck disable=SC1090
+[ -f ~/.localrc ] && . ~/.localrc
+DOTFILES_PRIVATE=${DOTFILES_PRIVATE:-$HOME/.dotfiles-private}
+op_sock="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+[ -x /opt/homebrew/bin/brew ] && eval "$(/opt/homebrew/bin/brew shellenv)"
+
+fails=0
+warns=0
+section() { printf '\n%s\n' "$1"; }
+# check <label> <fix> <command...>: ✓ if the command succeeds, else ✗ and the fix
+check() {
+  local label=$1 fix=$2
+  shift 2
+  if "$@" >/dev/null 2>&1; then
+    printf '  ✓ %s\n' "$label"
+  else
+    printf '  ✗ %s\n    → %s\n' "$label" "$fix"
+    fails=$((fails + 1))
+  fi
+}
+# advise: like check, but a miss is a warning (!) and doesn't fail the run
+advise() {
+  local label=$1 fix=$2
+  shift 2
+  if "$@" >/dev/null 2>&1; then
+    printf '  ✓ %s\n' "$label"
+  else
+    printf '  ! %s\n    → %s\n' "$label" "$fix"
+    warns=$((warns + 1))
+  fi
+}
+
+links_to() { [ "$(readlink "$1")" = "$2" ]; }
+firewall_on() { /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate | grep -q enabled; }
+touch_id_sudo() { grep -q '^auth.*pam_tid' /etc/pam.d/sudo_local; }
+repo_clean() { [ -z "$(git -C "$ZSH" status --porcelain)" ]; }
+on_master() { [ "$(git -C "$ZSH" branch --show-current)" = master ]; }
+agent_has_keys() { SSH_AUTH_SOCK="$op_sock" ssh-add -l; }
+shell_uses_1p() { [ "$SSH_AUTH_SOCK" = "$op_sock" ]; }
+# bundle_check <label> <Brewfile>: like check, but lists what is missing
+bundle_check() {
+  local out
+  if out=$(brew bundle check --no-upgrade --verbose --file="$2" 2>&1); then
+    printf '  ✓ %s\n' "$1"
+  else
+    printf '  ✗ %s\n' "$1"
+    grep '^→' <<<"$out" | sed 's/^/    /'
+    printf '    → %s\n' "run dot. An app installed outside Homebrew: brew install --cask --adopt <name>"
+    fails=$((fails + 1))
+  fi
+}
+signingkey() { git config --global --includes user.signingkey; }
+# an empty signingkey must not match the empty line of an empty key list
+key_on_github() {
+  local key
+  key=$(signingkey)
+  [ -n "$key" ] && grep -qxF "$key" <<<"$gh_keys"
+}
+# a claude from brew or npm also counts: claude/install.sh then skips it
+claude_installed() { [ -x "$HOME/.local/bin/claude" ] || command -v claude; }
+key_is_ssh() { case "$(signingkey)" in ssh-*) ;; *) return 1 ;; esac }
+key_in_agent() { SSH_AUTH_SOCK="$op_sock" ssh-add -L | cut -d' ' -f1-2 | grep -qxF "$(signingkey)"; }
+signing_on() { [ "$(git config --global --includes commit.gpgsign)" = true ]; }
+format_ssh() { [ "$(git config --global --includes gpg.format)" = ssh ]; }
+
+echo "dot doctor ($(hostname -s), profile: ${DOTFILES_PROFILE:-none})"
+
+section "macOS"
+check "FileVault is on" "System Settings › Privacy & Security › FileVault" fdesetup isactive
+check "firewall is on" "run set-defaults" firewall_on
+advise "Touch ID for sudo" "run set-defaults" touch_id_sudo
+
+section "dotfiles"
+check "profile is set" "run script/bootstrap" test -n "$DOTFILES_PROFILE"
+check "~/.zshrc links to the repo" "run script/bootstrap" links_to ~/.zshrc "$ZSH/zsh/zshrc.symlink"
+check "~/.gitconfig links to the repo" "run script/bootstrap" links_to ~/.gitconfig "$ZSH/git/gitconfig.symlink"
+check "~/.ssh/config links to the repo" "run dot" links_to ~/.ssh/config "$ZSH/ssh/config"
+check "private overlay is cloned" "gh repo clone bolek/dotfiles-private $DOTFILES_PRIVATE" test -d "$DOTFILES_PRIVATE/.git"
+advise "~/.dotfiles has no uncommitted changes" "commit or stash them" repo_clean
+advise "~/.dotfiles is on master" "git -C ~/.dotfiles checkout master" on_master
+
+section "Homebrew"
+check "Homebrew is installed" "run dot" command -v brew
+if command -v brew >/dev/null; then
+  bundle_check "shared Brewfile is installed" "$ZSH/Brewfile"
+  pf="$ZSH/profiles/${DOTFILES_PROFILE:-none}/Brewfile"
+  [ -f "$pf" ] && bundle_check "$DOTFILES_PROFILE Brewfile is installed" "$pf"
+fi
+
+section "1Password SSH agent"
+check "agent is running" "1Password › Settings › Developer › Use the SSH agent" test -S "$op_sock"
+check "agent has keys" "add an SSH key to a vault that agent.toml lists" agent_has_keys
+advise "this shell uses the agent (SSH_AUTH_SOCK)" "open a new terminal window" shell_uses_1p
+
+section "GitHub and signing"
+check "gh is logged in" "gh auth login -s admin:ssh_signing_key" gh auth status -h github.com
+check "git user.email is set" "run script/bootstrap" git config --global --includes user.email
+check "gpg.format is ssh" "pull ~/.dotfiles" format_ssh
+check "signingkey is an SSH public key" "run dot signing" key_is_ssh
+check "signingkey is in the 1Password agent" "run dot signing" key_in_agent
+check "commit.gpgsign is on" "run dot signing" signing_on
+if gh_keys=$(gh api user/ssh_signing_keys --paginate -q '.[].key' 2>/dev/null); then
+  check "signingkey is a signing key on GitHub" "run dot signing" key_on_github
+else
+  printf '  ! %s\n    → %s\n' "can't check GitHub signing keys" "gh auth refresh -h github.com -s admin:ssh_signing_key"
+  warns=$((warns + 1))
+fi
+
+section "tools"
+check "Claude Code is installed" "run dot" claude_installed
+check "mise is installed" "run dot" command -v mise
+
+echo ""
+if [ "$fails" -gt 0 ]; then
+  echo "✗ $fails failed, $warns warnings"
+  exit 1
+fi
+echo "✓ all checks passed ($warns warnings)"
