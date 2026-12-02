@@ -13,8 +13,17 @@ set -euo pipefail
 
 export SSH_AUTH_SOCK="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
 # ~/.gitconfig.local is a symlink into the repo. Write the real file, so that
-# git config doesn't replace the link with a copy.
-local_cfg=$(readlink -f "$HOME/.gitconfig.local" 2>/dev/null || echo "$HOME/.gitconfig.local")
+# git config doesn't replace the link with a copy. bootstrap makes the link
+# with an absolute target, so plain readlink is enough (BSD readlink -f needs
+# macOS 12.3 or later).
+local_cfg="$HOME/.gitconfig.local"
+if [ -L "$local_cfg" ]; then
+  local_cfg=$(readlink "$local_cfg")
+  case $local_cfg in
+    /*) ;;
+    *) local_cfg="$HOME/$local_cfg" ;;
+  esac
+fi
 signers="$HOME/.config/git/allowed_signers"
 
 ok() { echo "  ✓ $*"; }
@@ -36,7 +45,10 @@ else
   echo "Keys in the 1Password agent:"
   cut -d' ' -f3- <<<"$keys" | nl -w3 -s') '
   read -rp "Signing key number: " n
-  key=$(sed -n "${n}p" <<<"$keys")
+  case $n in
+    '' | *[!0-9]*) key="" ;;
+    *) key=$(sed -n "${n}p" <<<"$keys") ;;
+  esac
 fi
 [ -n "$key" ] && [ "$(wc -l <<<"$key")" -eq 1 ] ||
   die "Need exactly one matching key. Titles: $(cut -d' ' -f3- <<<"$keys" | paste -sd, -)"
