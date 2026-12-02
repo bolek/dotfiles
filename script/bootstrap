@@ -167,11 +167,13 @@ then
   macos/set-defaults.sh
 
   info "installing dependencies"
-  if source bin/dot | while read -r data; do info "$data"; done
+  # Run dot as its own process: it exits with its status and logs to
+  # ~/Library/Logs/dotfiles/. A failed step is reported, not fatal.
+  if bin/dot
   then
     success "dependencies installed"
   else
-    fail "error installing dependencies"
+    info "some dot steps failed: see the summary above, fix them, then run dot again"
   fi
 fi
 

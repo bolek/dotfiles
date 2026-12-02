@@ -30,6 +30,11 @@ Run `dot` now and then. It pulls this repo and the private overlay
 (fast-forward only), runs every installer, upgrades Homebrew packages and
 lists anything installed that no Brewfile names.
 
+`dot` shows the time of each step and marks it ✓ or ✗. A failed step does not
+stop the run. At the end, `dot` lists the failed steps and exits with status 1.
+Each run also goes to a log file in `~/Library/Logs/dotfiles/`, which keeps the
+last 10 runs. To read the log of the last run, run `dot log`.
+
 macOS updates install automatically (`set-defaults.sh` turns that on). To
 install pending ones right away: `sudo softwareupdate -i -a`.
 

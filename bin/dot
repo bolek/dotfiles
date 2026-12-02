@@ -5,43 +5,101 @@
 # `dot` handles installation, updates, things like that. Run it periodically
 # to make sure you're on the latest and greatest. macOS defaults are applied
 # once by script/bootstrap (or by hand with `set-defaults`), not here.
+#
+# Each run is also written to ~/Library/Logs/dotfiles/ (the newest 10 are kept).
+#   dot          run everything
+#   dot log      open the log of the last run
+#
+# Everything is inside functions and the last line calls them: sh has then read
+# the whole file before the git pull below can change it.
 export ZSH="$HOME/.dotfiles"
+DOT_LOG_DIR="$HOME/Library/Logs/dotfiles"
+
+# step <label> <command...>: run one step, time it, and record a failure
+# instead of stopping, so one bad cask doesn't skip everything after it.
+step() {
+  label=$1
+  shift
+  t0=$(date +%s)
+  echo ""
+  echo "› $(date +%H:%M:%S) $label"
+  if "$@"; then
+    echo "  ✓ $label ($(($(date +%s) - t0))s)"
+  else
+    echo "  ✗ $label FAILED ($(($(date +%s) - t0))s)"
+    failed="$failed
+  - $label"
+  fi
+}
 
 # Update the dotfiles themselves (and the private overlay, if cloned) first, so
 # the rest of this run uses the latest Brewfiles and installers. --ff-only never
-# merges: if a repo has local commits or changes, it's left alone with a warning.
-for repo in "$ZSH" "${DOTFILES_PRIVATE:-$HOME/.dotfiles-private}"; do
-  [ -d "$repo/.git" ] || continue
-  echo "› git pull $repo"
-  git -C "$repo" pull --ff-only -q || echo "  ! could not fast-forward $repo; update it by hand"
-done
-
-# Install homebrew
-"$ZSH/homebrew/install.sh" 2>&1
-[ -x /opt/homebrew/bin/brew ] && eval "$(/opt/homebrew/bin/brew shellenv)"
-
-# Upgrade homebrew
-echo "› brew update"
-brew update
-
-# Install software
-echo "› $ZSH/script/install"
-"$ZSH/script/install"
-
-# Upgrade everything installed. Casks that update themselves (1Password,
-# browsers, Zed, ...) are skipped; brew leaves those to the app.
-echo "› brew upgrade"
-brew upgrade --no-ask
-
-# Tidy up old versions and downloads
-echo "› brew cleanup"
-brew cleanup
+# merges: a repo with local commits fails this step and is left alone.
+pull_repos() {
+  for repo in "$ZSH" "${DOTFILES_PRIVATE:-$HOME/.dotfiles-private}"; do
+    [ -d "$repo/.git" ] || continue
+    step "git pull $(echo "$repo" | sed "s#^$HOME#~#")" git -C "$repo" pull --ff-only -q
+  done
+}
 
 # Report anything installed that no Brewfile lists (dry run; nothing removed)
-# shellcheck disable=SC1090
-[ -f ~/.localrc ] && . ~/.localrc
-all=$(mktemp)
-cat "$ZSH/Brewfile" "$ZSH/profiles/${DOTFILES_PROFILE:-none}/Brewfile" 2>/dev/null > "$all"
-echo "› not in any Brewfile (remove with: brew bundle cleanup --force --file=<list>)"
-brew bundle cleanup --file="$all" || true
-rm -f "$all"
+# shellcheck disable=SC2329 # called through step
+report_extras() {
+  all=$(mktemp)
+  cat "$ZSH/Brewfile" "$ZSH/profiles/${DOTFILES_PROFILE:-none}/Brewfile" 2>/dev/null >"$all"
+  echo "  remove with: brew bundle cleanup --force --file=<list>"
+  brew bundle cleanup --file="$all"
+  rm -f "$all"
+  return 0 # exits non-zero when it finds extras; that's a report, not a failure
+}
+
+main() {
+  started=$(date +%s)
+  failed=""
+  echo "dot run $(date '+%Y-%m-%d %H:%M:%S') on $(hostname -s), log: $DOT_LOG"
+
+  # shellcheck disable=SC1090
+  [ -f ~/.localrc ] && . ~/.localrc
+
+  pull_repos
+
+  step "install Homebrew if missing" "$ZSH/homebrew/install.sh"
+  [ -x /opt/homebrew/bin/brew ] && eval "$(/opt/homebrew/bin/brew shellenv)"
+
+  step "brew update" brew update
+  step "Brewfiles and topic installers" "$ZSH/script/install"
+  # Casks that update themselves (1Password, browsers, Zed, ...) are skipped.
+  step "brew upgrade" brew upgrade --no-ask
+  step "brew cleanup" brew cleanup
+  step "not in any Brewfile" report_extras
+
+  echo ""
+  echo "dot finished in $(($(date +%s) - started))s"
+  if [ -n "$failed" ]; then
+    echo "✗ failed steps:$failed"
+    echo "  details: $DOT_LOG"
+    return 1
+  fi
+  echo "✓ all steps OK"
+}
+
+if [ "$1" = "log" ]; then
+  exec "${PAGER:-less}" "$DOT_LOG_DIR/latest.log"
+fi
+
+mkdir -p "$DOT_LOG_DIR"
+DOT_LOG="$DOT_LOG_DIR/dot-$(date +%Y%m%d-%H%M%S).log"
+ln -sf "$DOT_LOG" "$DOT_LOG_DIR/latest.log"
+# keep the newest 10 logs: 9 old ones plus this run
+# shellcheck disable=SC2012
+ls -1t "$DOT_LOG_DIR"/dot-*.log 2>/dev/null | tail -n +10 | while read -r old; do rm -f "$old"; done
+
+# sh has no pipefail: main's exit status goes through a file past tee.
+status_file=$(mktemp)
+{
+  main 2>&1
+  echo $? >"$status_file"
+} | tee "$DOT_LOG"
+status=$(cat "$status_file")
+rm -f "$status_file"
+exit "${status:-1}"
