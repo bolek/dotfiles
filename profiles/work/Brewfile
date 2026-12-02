@@ -3,6 +3,7 @@
 # cloud & ops
 brew "awscli"
 cask "session-manager-plugin"  # aws ssm start-session
+cask "cyberduck"               # SFTP / S3 browser
 brew "aws-elasticbeanstalk"
 brew "cloudflared"
 brew "openvpn"
