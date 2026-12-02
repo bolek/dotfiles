@@ -20,6 +20,8 @@
         prompt = false
 [help]
         autocorrect = 1
+[init]
+        defaultBranch = main
 [push]
         default = simple
 [pull]
