@@ -75,6 +75,21 @@ report_extras() {
   [ "$rc" -eq 0 ] || grep -q '^Would ' "$out"
 }
 
+# Global mise tools (mise/config.toml). -C "$HOME" so the project in the
+# current directory doesn't add its own versions.
+# shellcheck disable=SC2329 # called through step
+mise_tools() {
+  mise -C "$HOME" install && mise -C "$HOME" upgrade --no-prune
+}
+
+# List installed versions that no tracked config uses (dry run; nothing removed)
+# shellcheck disable=SC2329 # called through step
+mise_unused() {
+  echo "  remove with: mise prune"
+  mise prune --dry-run 2>&1 | grep 'is prunable' | sed -e 's/^mise /  /' -e 's/ is prunable.*//'
+  return 0
+}
+
 main() {
   started=$(date +%s)
   failed=""
@@ -93,6 +108,8 @@ main() {
   step "brew upgrade" brew upgrade --no-ask
   step "brew cleanup" brew cleanup
   step "not in any Brewfile" report_extras
+  step "mise install and upgrade" mise_tools
+  step "mise versions no project uses" mise_unused
 
   echo ""
   echo "dot finished in $(($(date +%s) - started))s"

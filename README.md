@@ -98,6 +98,13 @@ stop the run. At the end, `dot` lists the failed steps and exits with status 1.
 Each run also goes to a log file in `~/Library/Logs/dotfiles/`, which keeps the
 last 10 runs. To read the log of the last run, run `dot log`.
 
+Global tool versions (Node.js, pnpm, Python, Erlang and Elixir) are in
+`mise/config.toml`. A project pins its own versions in `mise.toml` or
+`.tool-versions`, and those win. `dot` installs and upgrades the global
+versions. It does not delete old versions: it lists the ones that no project
+uses, and `mise prune` deletes them. To change a global version, run
+`mise use -g node@26`. It edits `mise/config.toml`.
+
 macOS updates install automatically (`set-defaults.sh` turns that on). To
 install pending ones right away: `sudo softwareupdate -i -a`.
 

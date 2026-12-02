@@ -1,0 +1,13 @@
+# Global tool versions, linked to ~/.config/mise/config.toml by mise/install.sh.
+# A project pins its own in mise.toml or .tool-versions, and those win.
+# Versions are prefixes: "24" means the latest 24.x. `dot` installs and
+# upgrades them. Change one with `mise use -g node@26` (it edits this file).
+
+[tools]
+node = "24"
+pnpm = "10"
+python = "3.14"
+erlang = "28"
+# Exact: a prefix can't also pick the OTP build, and "1.19" would move to an
+# -otp-29 build while erlang stays on 28. Bump it with erlang.
+elixir = "1.19.7-otp-28"
