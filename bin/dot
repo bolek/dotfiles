@@ -5,43 +5,138 @@
 # `dot` handles installation, updates, things like that. Run it periodically
 # to make sure you're on the latest and greatest. macOS defaults are applied
 # once by script/bootstrap (or by hand with `set-defaults`), not here.
+#
+# Each run is also written to ~/Library/Logs/dotfiles/ (the newest 10 are kept).
+#   dot          run everything
+#   dot log      open the log of the last run
+#
+# All code is inside functions. The last line calls run and then exit, so sh
+# never reads more of this file after the git pull below can change it.
 export ZSH="$HOME/.dotfiles"
+DOT_LOG_DIR="$HOME/Library/Logs/dotfiles"
+
+# step <label> <command...>: run one step, time it, and record a failure
+# instead of stopping, so one bad cask doesn't skip everything after it.
+step() {
+  label=$1
+  shift
+  t0=$(date +%s)
+  echo ""
+  echo "› $(date +%H:%M:%S) $label"
+  if "$@"; then
+    echo "  ✓ $label ($(($(date +%s) - t0))s)"
+  else
+    echo "  ✗ $label FAILED ($(($(date +%s) - t0))s)"
+    failed="$failed
+  - $label"
+  fi
+}
+
+# ~/.localrc is also read by zsh, so it can hold syntax that sh can't parse.
+# sh exits on a syntax error in a sourced file, so check it first.
+# shellcheck disable=SC2329 # called through step
+load_localrc() {
+  if ! sh -n ~/.localrc; then
+    echo "  sh can't parse ~/.localrc: DOTFILES_PROFILE and DOTFILES_PRIVATE are not set"
+    return 1
+  fi
+  # shellcheck disable=SC1090
+  . ~/.localrc
+}
 
 # Update the dotfiles themselves (and the private overlay, if cloned) first, so
 # the rest of this run uses the latest Brewfiles and installers. --ff-only never
-# merges: if a repo has local commits or changes, it's left alone with a warning.
-for repo in "$ZSH" "${DOTFILES_PRIVATE:-$HOME/.dotfiles-private}"; do
-  [ -d "$repo/.git" ] || continue
-  echo "› git pull $repo"
-  git -C "$repo" pull --ff-only -q || echo "  ! could not fast-forward $repo; update it by hand"
-done
+# merges: a repo with local commits fails this step and is left alone.
+pull_repos() {
+  for repo in "$ZSH" "${DOTFILES_PRIVATE:-$HOME/.dotfiles-private}"; do
+    [ -d "$repo/.git" ] || continue
+    case $repo in
+      "$HOME"/*) short="~${repo#"$HOME"}" ;;
+      *) short=$repo ;;
+    esac
+    step "git pull $short" git -C "$repo" pull --ff-only -q
+  done
+}
 
-# Install homebrew
-"$ZSH/homebrew/install.sh" 2>&1
-[ -x /opt/homebrew/bin/brew ] && eval "$(/opt/homebrew/bin/brew shellenv)"
+# Report anything installed that no Brewfile lists (dry run; nothing removed).
+# brew bundle cleanup exits 1 both when it finds extras and when it fails.
+# Extras print "Would uninstall ..." lines, so only that case counts as success.
+# shellcheck disable=SC2329 # called through step
+report_extras() {
+  all="$tmp/Brewfile.all"
+  out="$tmp/cleanup.out"
+  cat "$ZSH/Brewfile" "$ZSH/profiles/${DOTFILES_PROFILE:-none}/Brewfile" 2>/dev/null >"$all"
+  echo "  remove with: brew bundle cleanup --force --file=<list>"
+  brew bundle cleanup --file="$all" >"$out" 2>&1
+  rc=$?
+  cat "$out"
+  [ "$rc" -eq 0 ] || grep -q '^Would ' "$out"
+}
 
-# Upgrade homebrew
-echo "› brew update"
-brew update
+main() {
+  started=$(date +%s)
+  failed=""
+  echo "dot run $(date '+%Y-%m-%d %H:%M:%S') on $(hostname -s), log: $DOT_LOG"
 
-# Install software
-echo "› $ZSH/script/install"
-"$ZSH/script/install"
+  [ -f ~/.localrc ] && step "load ~/.localrc" load_localrc
 
-# Upgrade everything installed. Casks that update themselves (1Password,
-# browsers, Zed, ...) are skipped; brew leaves those to the app.
-echo "› brew upgrade"
-brew upgrade --no-ask
+  pull_repos
 
-# Tidy up old versions and downloads
-echo "› brew cleanup"
-brew cleanup
+  step "install Homebrew if missing" "$ZSH/homebrew/install.sh"
+  [ -x /opt/homebrew/bin/brew ] && eval "$(/opt/homebrew/bin/brew shellenv)"
 
-# Report anything installed that no Brewfile lists (dry run; nothing removed)
-# shellcheck disable=SC1090
-[ -f ~/.localrc ] && . ~/.localrc
-all=$(mktemp)
-cat "$ZSH/Brewfile" "$ZSH/profiles/${DOTFILES_PROFILE:-none}/Brewfile" 2>/dev/null > "$all"
-echo "› not in any Brewfile (remove with: brew bundle cleanup --force --file=<list>)"
-brew bundle cleanup --file="$all" || true
-rm -f "$all"
+  step "brew update" brew update
+  step "Brewfiles and topic installers" "$ZSH/script/install"
+  # Casks that update themselves (1Password, browsers, Zed, ...) are skipped.
+  step "brew upgrade" brew upgrade --no-ask
+  step "brew cleanup" brew cleanup
+  step "not in any Brewfile" report_extras
+
+  echo ""
+  echo "dot finished in $(($(date +%s) - started))s"
+  if [ -n "$failed" ]; then
+    echo "✗ failed steps:$failed"
+    echo "  details: $DOT_LOG"
+    return 1
+  fi
+  echo "✓ all steps OK"
+}
+
+show_log() {
+  if [ ! -e "$DOT_LOG_DIR/latest.log" ]; then
+    echo "dot: no log yet, run dot first" >&2
+    exit 1
+  fi
+  # PAGER can hold arguments (less -R), so it is split on purpose.
+  # shellcheck disable=SC2086
+  exec ${PAGER:-less -R} "$DOT_LOG_DIR/latest.log"
+}
+
+run() {
+  [ "$1" = "log" ] && show_log
+
+  mkdir -p "$DOT_LOG_DIR"
+  DOT_LOG="$DOT_LOG_DIR/dot-$(date +%Y%m%d-%H%M%S).log"
+  ln -sf "$DOT_LOG" "$DOT_LOG_DIR/latest.log"
+  # keep the newest 10 logs: 9 old ones plus this run
+  # shellcheck disable=SC2012
+  ls -1t "$DOT_LOG_DIR"/dot-*.log 2>/dev/null | tail -n +10 | while read -r old; do rm -f "$old"; done
+
+  # Output goes through tee, so commands don't see a terminal. Keep brew's
+  # colors when dot runs in one (brew's download progress bars are still lost).
+  [ -t 1 ] && export HOMEBREW_COLOR=1
+
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  trap 'exit 130' INT TERM
+
+  # sh has no pipefail: main's exit status goes through a file past tee.
+  {
+    main 2>&1
+    echo $? >"$tmp/status"
+  } | tee "$DOT_LOG"
+  status=$(cat "$tmp/status" 2>/dev/null)
+  return "${status:-1}"
+}
+
+run "$@"; exit
