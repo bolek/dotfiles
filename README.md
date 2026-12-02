@@ -10,7 +10,7 @@ nothing secret or employer-internal goes in here.
 git clone https://github.com/bolek/dotfiles.git ~/.dotfiles
 cd ~/.dotfiles
 script/bootstrap   # asks work/personal + git identity, symlinks *.symlink into ~
-bin/dot            # homebrew, Brewfiles, every topic's install.sh, macOS defaults
+bin/dot            # git pull, homebrew, Brewfiles, every topic's install.sh, brew upgrade
 ```
 
 Then, by hand: sign in to 1Password and turn on Settings › Developer › Use the
@@ -23,6 +23,15 @@ public key (`ssh-add -L`) in `~/.gitconfig.local` as `signingkey`, enable
 
 Finally, clone `bolek/dotfiles-private` to `~/.dotfiles-private` and run `dot` again
 to link its SSH hosts and 1Password SSH agent config.
+
+## keeping up to date
+
+Run `dot` now and then. It pulls this repo and the private overlay
+(fast-forward only), runs every installer, upgrades Homebrew packages and
+lists anything installed that no Brewfile names.
+
+macOS updates install automatically (`set-defaults.sh` turns that on). To
+install pending ones right away: `sudo softwareupdate -i -a`.
 
 ## layout
 

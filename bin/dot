@@ -5,10 +5,19 @@
 # `dot` handles installation, updates, things like that. Run it periodically
 # to make sure you're on the latest and greatest. macOS defaults are applied
 # once by script/bootstrap (or by hand with `set-defaults`), not here.
-export ZSH=$HOME/.dotfiles
+export ZSH="$HOME/.dotfiles"
+
+# Update the dotfiles themselves (and the private overlay, if cloned) first, so
+# the rest of this run uses the latest Brewfiles and installers. --ff-only never
+# merges: if a repo has local commits or changes, it's left alone with a warning.
+for repo in "$ZSH" "${DOTFILES_PRIVATE:-$HOME/.dotfiles-private}"; do
+  [ -d "$repo/.git" ] || continue
+  echo "› git pull $repo"
+  git -C "$repo" pull --ff-only -q || echo "  ! could not fast-forward $repo; update it by hand"
+done
 
 # Install homebrew
-$ZSH/homebrew/install.sh 2>&1
+"$ZSH/homebrew/install.sh" 2>&1
 [ -x /opt/homebrew/bin/brew ] && eval "$(/opt/homebrew/bin/brew shellenv)"
 
 # Upgrade homebrew
@@ -17,7 +26,12 @@ brew update
 
 # Install software
 echo "› $ZSH/script/install"
-$ZSH/script/install
+"$ZSH/script/install"
+
+# Upgrade everything installed. Casks that update themselves (1Password,
+# browsers, Zed, ...) are skipped; brew leaves those to the app.
+echo "› brew upgrade"
+brew upgrade --no-ask
 
 # Tidy up old versions and downloads
 echo "› brew cleanup"
