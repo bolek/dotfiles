@@ -233,7 +233,7 @@ then
   then
     success "dependencies installed"
   else
-    info "some dot steps failed: see the summary above, fix them, then run dot again"
+    dot_failed=1
   fi
 
   # dot ran in its own process, so put Homebrew on PATH here too (for gh)
@@ -244,4 +244,10 @@ then
 fi
 
 echo ''
+if [ -n "$dot_failed" ]
+then
+  printf "  [\033[0;31mFAIL\033[0m] some dot steps failed: see the summary above, fix them, then run dot again\n"
+  echo ''
+  exit 1
+fi
 echo '  All installed! Run `dot doctor` to see what is left.'
