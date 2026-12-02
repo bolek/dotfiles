@@ -57,6 +57,14 @@ bundle_check() {
   fi
 }
 signingkey() { git config --global --includes user.signingkey; }
+# an empty signingkey must not match the empty line of an empty key list
+key_on_github() {
+  local key
+  key=$(signingkey)
+  [ -n "$key" ] && grep -qxF "$key" <<<"$gh_keys"
+}
+# a claude from brew or npm also counts: claude/install.sh then skips it
+claude_installed() { [ -x "$HOME/.local/bin/claude" ] || command -v claude; }
 key_is_ssh() { case "$(signingkey)" in ssh-*) ;; *) return 1 ;; esac }
 key_in_agent() { SSH_AUTH_SOCK="$op_sock" ssh-add -L | cut -d' ' -f1-2 | grep -qxF "$(signingkey)"; }
 signing_on() { [ "$(git config --global --includes commit.gpgsign)" = true ]; }
@@ -99,14 +107,14 @@ check "signingkey is an SSH public key" "run dot signing" key_is_ssh
 check "signingkey is in the 1Password agent" "run dot signing" key_in_agent
 check "commit.gpgsign is on" "run dot signing" signing_on
 if gh_keys=$(gh api user/ssh_signing_keys --paginate -q '.[].key' 2>/dev/null); then
-  check "signingkey is a signing key on GitHub" "run dot signing" grep -qxF "$(signingkey)" <<<"$gh_keys"
+  check "signingkey is a signing key on GitHub" "run dot signing" key_on_github
 else
   printf '  ! %s\n    → %s\n' "can't check GitHub signing keys" "gh auth refresh -h github.com -s admin:ssh_signing_key"
   warns=$((warns + 1))
 fi
 
 section "tools"
-check "Claude Code is installed" "run dot" test -x "$HOME/.local/bin/claude"
+check "Claude Code is installed" "run dot" claude_installed
 check "mise is installed" "run dot" command -v mise
 
 echo ""

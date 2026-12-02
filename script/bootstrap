@@ -154,6 +154,12 @@ install_dotfiles () {
 }
 
 OP_SOCK="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+# dot and doctor read DOTFILES_PRIVATE from ~/.localrc, so use the same value.
+# Read it in a subshell: ~/.localrc is for zsh and can hold more than settings.
+if [ -z "${DOTFILES_PRIVATE:-}" ] && [ -f ~/.localrc ] && bash -n ~/.localrc 2>/dev/null
+then
+  DOTFILES_PRIVATE=$(bash -c '. ~/.localrc >/dev/null 2>&1; printf %s "${DOTFILES_PRIVATE:-}"')
+fi
 DOTFILES_PRIVATE=${DOTFILES_PRIVATE:-$HOME/.dotfiles-private}
 DOTFILES_PRIVATE_REPO=${DOTFILES_PRIVATE_REPO:-bolek/dotfiles-private}
 
@@ -213,8 +219,9 @@ setup_signing () {
   script/setup-signing || info "commit signing not finished: run dot signing later"
 }
 
-# dump factory defaults since we will be playing with these
-defaults read > ~/default-factory-settings
+# dump factory defaults since we will be playing with these. Only on the
+# first run: a later run would save the defaults that we already changed.
+[ -f ~/default-factory-settings ] || defaults read > ~/default-factory-settings
 
 setup_profile
 setup_gitconfig
