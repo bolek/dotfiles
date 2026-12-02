@@ -29,55 +29,48 @@ git clone https://github.com/bolek/dotfiles.git ~/.dotfiles
 - The git name and email for this machine. On a work machine, use the work email.
 - Your password, for the `sudo` commands in `macos/set-defaults.sh`.
 
-Then it runs `dot`, which installs Homebrew, both Brewfiles and every
-`install.sh`. On a new machine this takes a long time. If a download fails,
-run `dot` again. It is safe to run more than one time. When it is done, open a
-new terminal window.
+Then it does these steps:
 
-### 3. sign in
+1. It runs `dot`, which installs Homebrew, both Brewfiles and every
+   `install.sh`. On a new machine this takes a long time.
+2. It opens a browser to log in to GitHub with `gh`.
+3. It clones the private overlay to `~/.dotfiles-private`. Then it links the
+   private SSH hosts and the 1Password `agent.toml`, and merges the private
+   Claude Code settings.
+4. It sets up commit signing with `dot signing` (see step 3). It waits until
+   the 1Password SSH agent is on and has a key.
 
-1. Sign in to 1Password.
-2. In 1Password, turn on **Settings** › **Developer** › **Use the SSH agent**.
-3. Make sure that the agent shows your keys: `ssh-add -l`.
-4. Log in to GitHub: `gh auth login`.
-5. Log in to Claude Code (`claude`) and to Codex (`codex login`).
+`script/bootstrap` skips each step that is already done, so it is safe to run
+again. If a download fails, run `dot` again.
 
-### 4. private overlay
-
-1. Clone the private repo:
-
-   ```sh
-   git clone https://github.com/bolek/dotfiles-private.git ~/.dotfiles-private
-   ```
-
-2. Run `dot` again. It links the private SSH hosts and the 1Password
-   `agent.toml`, and merges the private Claude Code settings.
-
-### 5. commit signing
+### 3. commit signing key
 
 Git signs each commit with an SSH key from 1Password (`op-ssh-sign`), not GPG.
 Use one key for each 1Password account: a work key on a work machine and a
 personal key on a personal machine. Then a lost work account does not affect
 your personal commits.
 
-1. In 1Password, create an SSH key (Ed25519) in a vault that `agent.toml` lists.
-2. In `~/.gitconfig.local`, set `signingkey` to the full public key from `ssh-add -L`.
-   Keep the `ssh-ed25519 ` prefix, or git reads the value as a file path.
-3. In the same file, uncomment `[commit]` and `gpgsign = true`.
-4. Give `gh` permission to add signing keys:
+Do these steps when `script/bootstrap` asks for the 1Password SSH agent:
 
-   ```sh
-   gh auth refresh -h github.com -s admin:ssh_signing_key
-   ```
+1. Sign in to 1Password.
+2. In 1Password, turn on **Settings** › **Developer** › **Use the SSH agent**.
+3. In 1Password, create an SSH key (Ed25519) in a vault that `agent.toml` lists.
+4. In `script/bootstrap`, press Enter, then choose the key from the list.
 
-5. Add the public key to GitHub as a signing key:
+`dot signing` writes the key to `~/.gitconfig.local`, signs a test commit and
+adds the key to GitHub as a signing key. To change the key later, run
+`dot signing` again.
 
-   ```sh
-   ssh-add -L | grep "<key title>" > /tmp/signing.pub
-   gh ssh-key add /tmp/signing.pub --type signing --title "<key title>"
-   ```
+### 4. AI tools
 
-6. Push a commit, then open it on GitHub. It must show **Verified**.
+1. Open a new terminal window.
+2. Log in to Claude Code (`claude`) and to Codex (`codex login`).
+
+### 5. check
+
+Run `dot doctor`. It checks macOS security settings, the links, the Brewfiles,
+the 1Password SSH agent, GitHub and commit signing. It changes nothing. Each
+failed check (✗) shows the command that fixes it.
 
 ### 6. work profile extras
 

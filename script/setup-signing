@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+#
+# Set up git commit signing with an SSH key from the 1Password agent.
+#
+#   dot signing                  pick a key from a list
+#   dot signing "Github signing" use the key whose title contains this text
+#
+# Writes signingkey, commit.gpgsign and an allowed signers file into
+# ~/.gitconfig.local, signs a test commit, then adds the key to GitHub as a
+# signing key. Safe to run again: each step skips what is already done.
+
+set -euo pipefail
+
+export SSH_AUTH_SOCK="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+# ~/.gitconfig.local is a symlink into the repo. Write the real file, so that
+# git config doesn't replace the link with a copy. bootstrap makes the link
+# with an absolute target, so plain readlink is enough (BSD readlink -f needs
+# macOS 12.3 or later).
+local_cfg="$HOME/.gitconfig.local"
+if [ -L "$local_cfg" ]; then
+  local_cfg=$(readlink "$local_cfg")
+  case $local_cfg in
+    /*) ;;
+    *) local_cfg="$HOME/$local_cfg" ;;
+  esac
+fi
+signers="$HOME/.config/git/allowed_signers"
+
+ok() { echo "  ✓ $*"; }
+die() {
+  echo "  ✗ $*" >&2
+  exit 1
+}
+
+# --- choose the key ----------------------------------------------------------
+
+[ -S "$SSH_AUTH_SOCK" ] ||
+  die "1Password SSH agent is off. Turn on 1Password › Settings › Developer › Use the SSH agent."
+keys=$(ssh-add -L 2>/dev/null) ||
+  die "1Password agent has no keys. Create an SSH key in a vault that agent.toml lists."
+
+if [ $# -gt 0 ]; then
+  key=$(grep -F -- "$1" <<<"$keys" || true)
+else
+  echo "Keys in the 1Password agent:"
+  cut -d' ' -f3- <<<"$keys" | nl -w3 -s') '
+  read -rp "Signing key number: " n
+  case $n in
+    '' | *[!0-9]*) key="" ;;
+    *) key=$(sed -n "${n}p" <<<"$keys") ;;
+  esac
+fi
+[ -n "$key" ] && [ "$(wc -l <<<"$key")" -eq 1 ] ||
+  die "Need exactly one matching key. Titles: $(cut -d' ' -f3- <<<"$keys" | paste -sd, -)"
+
+pub=$(cut -d' ' -f1-2 <<<"$key")
+title=$(cut -d' ' -f3- <<<"$key")
+echo "Signing key: $title"
+
+# --- local git config ----------------------------------------------------------
+
+email=$(git config --file "$local_cfg" user.email) ||
+  die "user.email is not set in $local_cfg. Run script/bootstrap first."
+
+git config --file "$local_cfg" user.signingkey "$pub"
+git config --file "$local_cfg" commit.gpgsign true
+git config --file "$local_cfg" gpg.ssh.allowedSignersFile "$signers"
+ok "signingkey and commit.gpgsign set in ~/.gitconfig.local"
+
+# Lets `git log --show-signature` verify your own commits locally.
+mkdir -p "$(dirname "$signers")"
+line="$email namespaces=\"git\" $pub"
+grep -qxF "$line" "$signers" 2>/dev/null || echo "$line" >>"$signers"
+ok "$email is in $signers"
+
+# --- test ----------------------------------------------------------------------
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git -C "$tmp" init -q
+git -C "$tmp" commit -q --allow-empty -m "signing test" ||
+  die "test commit failed: is 1Password unlocked?"
+git -C "$tmp" verify-commit HEAD >/dev/null 2>&1 ||
+  die "test commit is not signed with this key"
+ok "test commit signed and verified"
+
+# --- GitHub --------------------------------------------------------------------
+
+gh auth status -h github.com >/dev/null 2>&1 ||
+  die "Not logged in to GitHub. Run: gh auth login -s admin:ssh_signing_key"
+
+if ! existing=$(gh api user/ssh_signing_keys --paginate -q '.[].key' 2>/dev/null); then
+  if [ ! -t 0 ]; then
+    die "gh needs the admin:ssh_signing_key scope. Run: gh auth refresh -h github.com -s admin:ssh_signing_key"
+  fi
+  echo "gh needs the admin:ssh_signing_key scope. A browser login opens."
+  gh auth refresh -h github.com -s admin:ssh_signing_key
+  existing=$(gh api user/ssh_signing_keys --paginate -q '.[].key')
+fi
+
+if grep -qxF "$pub" <<<"$existing"; then
+  ok "key is already a signing key on GitHub"
+else
+  echo "$pub" >"$tmp/key.pub"
+  gh ssh-key add "$tmp/key.pub" --type signing --title "$title ($(hostname -s))" >/dev/null
+  ok "key added to GitHub as a signing key"
+fi
+
+echo "Done. New commits show as Verified on GitHub."
