@@ -33,11 +33,13 @@ Then it does these steps:
 
 1. It runs `dot`, which installs Homebrew, both Brewfiles and every
    `install.sh`. On a new machine this takes a long time.
-2. It opens a browser to log in to GitHub with `gh`.
-3. It clones the private overlay to `~/.dotfiles-private`. Then it links the
+2. It runs `macos/set-defaults.sh`. This applies the macOS settings and makes
+   Zen the default browser. macOS asks you to confirm the browser change.
+3. It opens a browser to log in to GitHub with `gh`.
+4. It clones the private overlay to `~/.dotfiles-private`. Then it links the
    private SSH hosts and the 1Password `agent.toml`, and merges the private
    Claude Code settings.
-4. It sets up commit signing with `dot signing` (see step 3). It waits until
+5. It sets up commit signing with `dot signing` (see step 3). It waits until
    the 1Password SSH agent is on and has a key.
 
 `script/bootstrap` skips each step that is already done, so it is safe to run
