@@ -8,6 +8,7 @@
 #                          pick from the matches. Extra args go to psql:
 #                          pg oban -c 'select 1'
 #   pg --all [query]       pick from every Database item that you can see
+#   pg --names             print your database names (Tab completion reads them)
 #
 # Your databases are the Database items with the tag psql (PG_TAG changes it).
 # In each item, set host and user. Port and database are optional.
@@ -20,9 +21,11 @@ set -euo pipefail
 tag=${PG_TAG:-psql}
 # Item IDs of past connections, newest last. The picker lists the most used first.
 history=${XDG_STATE_HOME:-$HOME/.local/state}/pg/history
+# Names of your databases, most used first, for zsh completion (psql/completion.zsh)
+names=${XDG_STATE_HOME:-$HOME/.local/state}/pg/names
 
 usage() {
-  sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -108,9 +111,11 @@ pick() {
 }
 
 all=
+names_only=
 case "${1:-}" in
   -h | --help) usage ;;
   --all) all=1; shift ;;
+  --names) names_only=1; shift ;;
   -*) usage ;;
 esac
 query=${1:-}
@@ -125,6 +130,12 @@ else
     exit 1
   fi
   records=$(printf %s "$list" | op item get - --format json | records_full)
+  mkdir -p "$(dirname "$names")"
+  by_use <<<"$records" | cut -f1 >"$names"
+  if [ -n "$names_only" ]; then
+    cat "$names"
+    exit 0
+  fi
   # An exact name (alias, or title if no alias) connects without the picker.
   if [ -n "$query" ]; then
     id=$(awk -F'\t' -v q="$query" 'tolower($1) == tolower(q) { print $7; exit }' <<<"$records")
