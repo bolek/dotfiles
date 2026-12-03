@@ -13,14 +13,30 @@
 # In each item, set host and user. Port and database are optional.
 #   alias field                the short name for pg <name>
 #   tag prod, staging or dev   the ENV column, in red, yellow or green
+# The databases you connect to most come first (history: ~/.local/state/pg/).
 
 set -euo pipefail
 
 tag=${PG_TAG:-psql}
+# Item IDs of past connections, newest last. The picker lists the most used first.
+history=${XDG_STATE_HOME:-$HOME/.local/state}/pg/history
 
 usage() {
-  sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
+}
+
+# remember <item id>: add it to the history, and keep the last 200 entries
+remember() {
+  mkdir -p "$(dirname "$history")"
+  { tail -n 199 "$history" 2>/dev/null; echo "$1"; } >"$history.tmp" && mv "$history.tmp" "$history"
+}
+
+# by_use: sort records (item ID in field 7) by connections in the history, then by name
+by_use() {
+  awk -F'\t' -v OFS='\t' -v h="$history" '
+    BEGIN { while ((getline id < h) > 0) n[id]++ }
+    { print n[$7] + 0, $0 }' | sort -t $'\t' -k1,1nr -k2,2f | cut -f2-
 }
 
 # connect <item id> [psql args...]
@@ -40,6 +56,7 @@ connect() {
     | join(" ")' <<<"$json")
   [ -n "$password" ] || echo "pg: \"$title\" has no password, psql may ask for it" >&2
   echo "pg: $title ($conninfo)" >&2
+  remember "$id"
   PGPASSWORD=$password exec psql "$conninfo" "$@"
 }
 
@@ -63,7 +80,7 @@ records_list() {
 # One aligned, colored row per record, then a tab and the item ID (fzf hides it).
 # An RDS host keeps only its instance name. The first line is the header.
 rows() {
-  sort -f | awk -F'\t' '
+  by_use | awk -F'\t' '
     BEGIN {
       split("NAME ENV USER HOST DATABASE VAULT", head, " ")
       for (c = 1; c <= 6; c++) w[c] = length(head[c])
@@ -87,7 +104,7 @@ rows() {
 
 pick() {
   fzf --ansi --height 40% --reverse --header-lines 1 --delimiter $'\t' --with-nth 1 \
-    --prompt 'psql › ' --query "$1" --select-1 --exit-0
+    --tiebreak index --prompt 'psql › ' --query "$1" --select-1 --exit-0
 }
 
 all=
