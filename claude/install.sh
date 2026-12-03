@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Claude: desktop app, Claude Code CLI, and ~/.claude/settings.json.
+# Claude: desktop app, Claude Code CLI, ~/.claude/CLAUDE.md and ~/.claude/settings.json.
 #
 # Settings are layered (later wins):
 #   claude/settings.json                         shared defaults (this repo)
@@ -27,6 +27,15 @@ if ! command -v claude >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/claude" ]; th
 fi
 
 mkdir -p ~/.claude
+
+# Global instructions for every Claude session. A file that is not a link is
+# kept as ~/.claude/CLAUDE.md.bak.
+md="$(pwd -P)/claude/CLAUDE.md"
+if [ "$(readlink ~/.claude/CLAUDE.md)" != "$md" ]; then
+  [ -e ~/.claude/CLAUDE.md ] && mv ~/.claude/CLAUDE.md ~/.claude/CLAUDE.md.bak
+  ln -sf "$md" ~/.claude/CLAUDE.md
+  echo "› linked ~/.claude/CLAUDE.md"
+fi
 target=~/.claude/settings.json
 layers="claude/settings.json"
 for f in "profiles/$DOTFILES_PROFILE/claude/settings.json" "$DOTFILES_PRIVATE/claude/settings.json" "$target"; do
