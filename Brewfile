@@ -3,6 +3,8 @@
 
 # shell & core utils
 brew "pure"              # prompt
+brew "zsh-autosuggestions"      # gray suggestion from history (zshrc)
+brew "zsh-syntax-highlighting"  # colors commands as you type (zshrc)
 brew "coreutils"         # gls etc. (system/aliases.zsh)
 brew "grc"               # colorized output (system/grc.zsh)
 brew "mise"              # language/runtime versions

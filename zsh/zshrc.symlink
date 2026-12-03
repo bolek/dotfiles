@@ -58,3 +58,12 @@ bindkey '^[[A' up-line-or-beginning-search
 bindkey '^[OA' up-line-or-beginning-search
 bindkey '^[[B' down-line-or-beginning-search
 bindkey '^[OB' down-line-or-beginning-search
+
+# Plugins from Homebrew. Syntax highlighting must load last: it wraps the
+# widgets that exist when it loads. Right arrow accepts a suggestion.
+for plugin in zsh-autosuggestions zsh-syntax-highlighting
+do
+  file=${HOMEBREW_PREFIX:-/opt/homebrew}/share/$plugin/$plugin.zsh
+  [[ -r $file ]] && source $file
+done
+unset plugin file
