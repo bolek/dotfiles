@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+#
+# pg: open psql on a database whose login is a 1Password Database item.
+# The password goes to psql in PGPASSWORD and is never written to disk.
+#
+#   pg                     pick one of your databases (fzf)
+#   pg <query> [args]      match item titles; one match connects at once.
+#                          Extra args go to psql: pg oban -c 'select 1'
+#   pg --all [query]       pick from every Database item that you can see
+#
+# "Your databases" are the Database items with the tag psql (PG_TAG changes it).
+# Each item needs host and user. Port and database are optional.
+
+set -euo pipefail
+
+tag=${PG_TAG:-psql}
+
+usage() {
+  sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+# connect <item id> [psql args...]
+connect() {
+  local id=$1 json title conninfo password
+  shift
+  json=$(op item get "$id" --format json --reveal)
+  title=$(jq -r '.title' <<<"$json")
+  password=$(jq -r '.fields[] | select(.id == "password") | .value // ""' <<<"$json")
+  # Quote each value for libpq: a backslash and a single quote get a backslash.
+  # shellcheck disable=SC1003 # the quotes are jq string syntax
+  conninfo=$(jq -r '
+    (.fields | map({(.id): (.value // "")}) | add) as $f
+    | [["host", $f.hostname], ["port", $f.port], ["dbname", $f.database], ["user", $f.username]]
+    | map(select((.[1] // "") != ""))
+    | map("\(.[0])='\''\(.[1] | gsub("\\\\"; "\\\\") | gsub("'\''"; "\\'\''"))'\''")
+    | join(" ")' <<<"$json")
+  [ -n "$password" ] || echo "pg: \"$title\" has no password, psql may ask for it" >&2
+  echo "pg: $title ($conninfo)" >&2
+  PGPASSWORD=$password exec psql "$conninfo" "$@"
+}
+
+all=
+case "${1:-}" in
+  -h | --help) usage ;;
+  --all) all=1; shift ;;
+  -*) usage ;;
+esac
+query=${1:-}
+[ $# -gt 0 ] && shift
+
+if [ -n "$all" ]; then
+  items=$(op item list --categories Database --format json)
+else
+  items=$(op item list --categories Database --tags "$tag" --format json)
+  if [ "$(jq length <<<"$items")" -eq 0 ]; then
+    echo "pg: no Database items with the tag $tag. Tag some in 1Password, or use pg --all" >&2
+    exit 1
+  fi
+fi
+
+# title, vault, host, id. fzf shows the first three and returns the line.
+line=$(jq -r '.[] | [.title, .vault.name, (.additional_information // ""), .id] | @tsv' <<<"$items" |
+  sort | fzf --height 40% --reverse --delimiter $'\t' --with-nth=1..3 \
+    --prompt 'psql › ' --query "$query" --select-1 --exit-0) || {
+  echo "pg: no database matches \"$query\"" >&2
+  exit 1
+}
+connect "${line##*$'\t'}" "$@"
