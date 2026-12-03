@@ -76,6 +76,10 @@ failed check (✗) shows the command that fixes it.
 
 ### 6. work profile extras
 
+On a work machine, `dot` also copies the iTerm profiles for work hosts from
+`~/.dotfiles-private/iterm/` into iTerm. Open one from the **Profiles** menu,
+or press ⌃⌘ and the letter of its profile.
+
 Do these steps only on a work machine:
 
 1. Build PostgreSQL and PostGIS with pgenv. `postgres/README.md` gives the commands.
