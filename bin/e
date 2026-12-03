@@ -13,4 +13,10 @@
 #   $ e .
 #   $ e /usr/local
 #   # => opens the specified directory in your editor
-exec "$EDITOR" "${1:-.}"
+# Open in Zed without waiting. EDITOR has --wait, which blocks the shell.
+if command -v zed >/dev/null; then
+  exec zed "${1:-.}"
+fi
+# EDITOR can hold arguments, so it is split on purpose.
+# shellcheck disable=SC2086
+exec $EDITOR "${1:-.}"
