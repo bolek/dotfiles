@@ -80,6 +80,10 @@ On a work machine, `dot` also copies the iTerm profiles for work hosts from
 `~/.dotfiles-private/iterm/` into iTerm. Open one from the **Profiles** menu,
 or press ⌃⌘ and the letter of its profile.
 
+To open `psql` on a database, run `pg`. It lists the 1Password Database items
+with the tag `psql`, and it gets the password from 1Password, not `~/.pgpass`.
+Run `pg --help` for the options.
+
 Do these steps only on a work machine:
 
 1. Build PostgreSQL and PostGIS with pgenv. `postgres/README.md` gives the commands.
