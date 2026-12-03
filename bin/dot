@@ -108,7 +108,7 @@ mise_unused() {
 main() {
   started=$(date +%s)
   failed=""
-  echo "dot run $(date '+%Y-%m-%d %H:%M:%S') on $(hostname -s), log: $DOT_LOG"
+  echo "dot run $(date '+%Y-%m-%d %H:%M:%S') on $(scutil --get LocalHostName 2>/dev/null || hostname -s), log: $DOT_LOG"
 
   [ -f ~/.localrc ] && step "load ~/.localrc" load_localrc
 
