@@ -72,7 +72,7 @@ key_in_agent() { SSH_AUTH_SOCK="$op_sock" ssh-add -L | cut -d' ' -f1-2 | grep -q
 signing_on() { [ "$(git config --global --includes commit.gpgsign)" = true ]; }
 format_ssh() { [ "$(git config --global --includes gpg.format)" = ssh ]; }
 
-echo "dot doctor ($(hostname -s), profile: ${DOTFILES_PROFILE:-none})"
+echo "dot doctor ($(scutil --get LocalHostName 2>/dev/null || hostname -s), profile: ${DOTFILES_PROFILE:-none})"
 
 section "macOS"
 check "FileVault is on" "System Settings › Privacy & Security › FileVault" fdesetup isactive

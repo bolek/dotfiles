@@ -102,7 +102,7 @@ if grep -qxF "$pub" <<<"$existing"; then
   ok "key is already a signing key on GitHub"
 else
   echo "$pub" >"$tmp/key.pub"
-  gh ssh-key add "$tmp/key.pub" --type signing --title "$title ($(hostname -s))" >/dev/null
+  gh ssh-key add "$tmp/key.pub" --type signing --title "$title ($(scutil --get LocalHostName 2>/dev/null || hostname -s))" >/dev/null
   ok "key added to GitHub as a signing key"
 fi
 
