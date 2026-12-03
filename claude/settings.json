@@ -5,5 +5,17 @@
   },
   "model": "opus",
   "effortLevel": "high",
-  "tui": "fullscreen"
+  "tui": "fullscreen",
+  "permissions": {
+    "ask": [
+      "Bash(pg *)",
+      "Bash(psql *)",
+      "Bash(pg_dump *)",
+      "Bash(pg_restore *)"
+    ],
+    "deny": [
+      "Read(~/.pgpass)",
+      "Edit(~/.pgpass)"
+    ]
+  }
 }
