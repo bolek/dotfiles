@@ -82,7 +82,8 @@ or press ⌃⌘ and the letter of its profile.
 
 To open `psql` on a database, run `pg`. It lists the 1Password Database items
 with the tag `psql`, and it gets the password from 1Password, not `~/.pgpass`.
-Run `pg --help` for the options.
+`psql/README.md` tells how to set up an item and gives the naming convention
+for 1Password items.
 
 Do these steps only on a work machine:
 
