@@ -10,7 +10,6 @@
         ui = auto
 [core]
         excludesfile = ~/.gitignore
-        editor = vim
 	pager = delta
 [apply]
         whitespace = nowarn
