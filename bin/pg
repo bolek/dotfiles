@@ -4,19 +4,22 @@
 # The password goes to psql in PGPASSWORD and is never written to disk.
 #
 #   pg                     pick one of your databases (fzf)
-#   pg <query> [args]      match item titles; one match connects at once.
-#                          Extra args go to psql: pg oban -c 'select 1'
+#   pg <name> [args]       connect to the item whose alias is <name>, or else
+#                          pick from the matches. Extra args go to psql:
+#                          pg oban -c 'select 1'
 #   pg --all [query]       pick from every Database item that you can see
 #
-# "Your databases" are the Database items with the tag psql (PG_TAG changes it).
-# Each item needs host and user. Port and database are optional.
+# Your databases are the Database items with the tag psql (PG_TAG changes it).
+# In each item, set host and user. Port and database are optional.
+#   alias field                the short name for pg <name>
+#   tag prod, staging or dev   the ENV column, in red, yellow or green
 
 set -euo pipefail
 
 tag=${PG_TAG:-psql}
 
 usage() {
-  sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -40,6 +43,53 @@ connect() {
   PGPASSWORD=$password exec psql "$conninfo" "$@"
 }
 
+# Records as TSV: name, env, user, host, database, vault, id.
+ENV_TAG='(.tags // []) | map(select(. == "prod" or . == "staging" or . == "dev")) | first // ""'
+# With fields (your tagged items): name is the alias, or else the title.
+records_full() {
+  jq -s -r ".[]
+    | (.fields | map({(.id): (.value // \"\")}) | add) as \$f
+    | [ (if (\$f.alias // \"\") != \"\" then \$f.alias else .title end), ($ENV_TAG),
+        (\$f.username // \"\"), (\$f.hostname // \"\"), (\$f.database // \"\"), .vault.name, .id ]
+    | @tsv"
+}
+# Without fields (pg --all reads only the list, to stay fast): title and host.
+records_list() {
+  jq -r ".[]
+    | [ .title, ($ENV_TAG), \"\", (.additional_information // \"\"), \"\", .vault.name, .id ]
+    | @tsv"
+}
+
+# One aligned, colored row per record, then a tab and the item ID (fzf hides it).
+# An RDS host keeps only its instance name. The first line is the header.
+rows() {
+  sort -f | awk -F'\t' '
+    BEGIN {
+      split("NAME ENV USER HOST DATABASE VAULT", head, " ")
+      for (c = 1; c <= 6; c++) w[c] = length(head[c])
+      color["prod"] = "31"; color["staging"] = "33"; color["dev"] = "32"
+    }
+    { n++
+      for (c = 1; c <= 7; c++) f[n, c] = $c
+      sub(/\.[a-z0-9]+\.[a-z0-9-]+\.rds\.amazonaws\.com$/, " (RDS)", f[n, 4])
+      for (c = 1; c <= 6; c++) if (length(f[n, c]) > w[c]) w[c] = length(f[n, c]) }
+    END {
+      printf "%-*s  %-*s  %-*s  %-*s  %-*s  %s\n",
+        w[1], head[1], w[2], head[2], w[3], head[3], w[4], head[4], w[5], head[5], head[6]
+      for (i = 1; i <= n; i++) {
+        e = f[i, 2]
+        printf "\033[1m%-*s\033[0m  \033[%sm%-*s\033[0m  %-*s  \033[36m%-*s\033[0m  %-*s  \033[2m%s\033[0m\t%s\n",
+          w[1], f[i, 1], (e in color ? color[e] : "0"), w[2], e, w[3], f[i, 3],
+          w[4], f[i, 4], w[5], f[i, 5], f[i, 6], f[i, 7]
+      }
+    }'
+}
+
+pick() {
+  fzf --ansi --height 40% --reverse --header-lines 1 --delimiter $'\t' --with-nth 1 \
+    --prompt 'psql › ' --query "$1" --select-1 --exit-0
+}
+
 all=
 case "${1:-}" in
   -h | --help) usage ;;
@@ -50,19 +100,22 @@ query=${1:-}
 [ $# -gt 0 ] && shift
 
 if [ -n "$all" ]; then
-  items=$(op item list --categories Database --format json)
+  records=$(op item list --categories Database --format json | records_list)
 else
-  items=$(op item list --categories Database --tags "$tag" --format json)
-  if [ "$(jq length <<<"$items")" -eq 0 ]; then
+  list=$(op item list --categories Database --tags "$tag" --format json)
+  if [ "$(jq length <<<"$list")" -eq 0 ]; then
     echo "pg: no Database items with the tag $tag. Tag some in 1Password, or use pg --all" >&2
     exit 1
   fi
+  records=$(printf %s "$list" | op item get - --format json | records_full)
+  # An exact name (alias, or title if no alias) connects without the picker.
+  if [ -n "$query" ]; then
+    id=$(awk -F'\t' -v q="$query" 'tolower($1) == tolower(q) { print $7; exit }' <<<"$records")
+    [ -n "$id" ] && connect "$id" "$@"
+  fi
 fi
 
-# title, vault, host, id. fzf shows the first three and returns the line.
-line=$(jq -r '.[] | [.title, .vault.name, (.additional_information // ""), .id] | @tsv' <<<"$items" |
-  sort | fzf --height 40% --reverse --delimiter $'\t' --with-nth=1..3 \
-    --prompt 'psql › ' --query "$query" --select-1 --exit-0) || {
+line=$(rows <<<"$records" | pick "$query") || {
   echo "pg: no database matches \"$query\"" >&2
   exit 1
 }
