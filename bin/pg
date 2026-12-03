@@ -9,6 +9,9 @@
 #                          pg oban -c 'select 1'
 #   pg --all [query]       pick from every Database item that you can see
 #   pg --names             print your database names (Tab completion reads them)
+#   eval "$(pg --env <name>)"
+#                          set PGHOST, PGPASSWORD, ... in this shell, so any psql
+#                          or script connects without ~/.pgpass
 #
 # Your databases are the Database items with the tag psql (PG_TAG changes it).
 # In each item, set host and user. Port and database are optional.
@@ -25,7 +28,7 @@ history=${XDG_STATE_HOME:-$HOME/.local/state}/pg/history
 names=${XDG_STATE_HOME:-$HOME/.local/state}/pg/names
 
 usage() {
-  sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -48,6 +51,18 @@ connect() {
   shift
   json=$(op item get "$id" --format json --reveal)
   title=$(jq -r '.title' <<<"$json")
+  if [ -n "$env_only" ]; then
+    # export lines for eval. An empty field unsets its variable, so a value
+    # from an earlier eval doesn't leak into this connection.
+    jq -r '
+      (.fields | map({(.id): (.value // "")}) | add) as $f
+      | [["PGHOST", $f.hostname], ["PGPORT", $f.port], ["PGDATABASE", $f.database],
+         ["PGUSER", $f.username], ["PGPASSWORD", $f.password]][]
+      | if (.[1] // "") != "" then "export \(.[0])=\(.[1] | @sh)" else "unset \(.[0])" end' <<<"$json"
+    echo "pg: environment for $title" >&2
+    remember "$id"
+    exit 0
+  fi
   password=$(jq -r '.fields[] | select(.id == "password") | .value // ""' <<<"$json")
   # Quote each value for libpq: a backslash and a single quote get a backslash.
   # shellcheck disable=SC1003 # the quotes are jq string syntax
@@ -112,10 +127,12 @@ pick() {
 
 all=
 names_only=
+env_only=
 case "${1:-}" in
   -h | --help) usage ;;
   --all) all=1; shift ;;
   --names) names_only=1; shift ;;
+  --env) env_only=1; shift ;;
   -*) usage ;;
 esac
 query=${1:-}
