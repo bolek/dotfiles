@@ -38,7 +38,8 @@ Then it does these steps:
 3. It opens a browser to log in to GitHub with `gh`.
 4. It clones the private overlay to `~/.dotfiles-private`. Then it links the
    private SSH hosts and the 1Password `agent.toml`, and merges the private
-   Claude Code settings.
+   Claude Code settings. Then it installs the `gh` extensions, such as
+   `gh dash`, and links the `gh dash` config.
 5. It sets up commit signing with `dot signing` (see step 3). It waits until
    the 1Password SSH agent is on and has a key.
 
