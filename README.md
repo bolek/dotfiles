@@ -97,6 +97,9 @@ Do these steps only on a work machine:
 1. Log out, then log in again. Some macOS settings, such as key repeat, need this.
 2. Sign in to the other apps.
 3. Clone your projects into `~/Projects`. Then `c <Tab>` completes their names.
+4. Open iTerm one time, then quit it. In Terminal, run `~/.dotfiles/iterm/install.sh`.
+   It sets the key bindings of the default iTerm profile. `dot` set the global
+   key bindings and the hotkey before, but the profile did not exist yet.
 
 ## keeping up to date
 
@@ -108,6 +111,12 @@ lists anything installed that no Brewfile names.
 stop the run. At the end, `dot` lists the failed steps and exits with status 1.
 Each run also goes to a log file in `~/Library/Logs/dotfiles/`, which keeps the
 last 10 runs. To read the log of the last run, run `dot log`.
+
+iTerm key bindings are in `iterm/keys.plist`: the global key map, the key map
+of the default profile and the hotkey. `dot` writes them into iTerm. It cannot
+do this while iTerm runs, because iTerm writes its own settings when it quits.
+After you change a key binding in iTerm, run `iterm/install.sh --save`, then
+commit `iterm/keys.plist`.
 
 Global tool versions (Node.js, pnpm, Python, Erlang and Elixir) are in
 `mise/config.toml`. A project pins its own versions in `mise.toml` or
