@@ -249,6 +249,9 @@ then
 
   setup_github
   setup_private
+  # dot ran before the GitHub login and the private clone: gh extensions and
+  # the gh-dash config need both.
+  gh/install.sh
   setup_signing
 fi
 

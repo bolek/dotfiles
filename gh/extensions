@@ -1,0 +1,2 @@
+# gh extensions that gh/install.sh installs and upgrades, one owner/repo per line.
+dlvhdr/gh-dash   # gh dash: PRs, issues and notifications (config in the private overlay)
