@@ -46,6 +46,8 @@ repo_clean() { [ -z "$(git -C "$ZSH" status --porcelain)" ]; }
 on_main() { [ "$(git -C "$ZSH" branch --show-current)" = main ]; }
 agent_has_keys() { SSH_AUTH_SOCK="$op_sock" ssh-add -l; }
 shell_uses_1p() { [ "$SSH_AUTH_SOCK" = "$op_sock" ]; }
+# op exits 0 with no accounts when macOS blocks the terminal from 1Password's data
+op_sees_accounts() { [ -n "$(op account list 2>/dev/null)" ]; }
 # bundle_check <label> <Brewfile>: like check, but lists what is missing
 bundle_check() {
   local out
@@ -100,6 +102,7 @@ section "1Password SSH agent"
 check "agent is running" "1Password › Settings › Developer › Use the SSH agent" test -S "$op_sock"
 check "agent has keys" "add an SSH key to a vault that agent.toml lists" agent_has_keys
 advise "this shell uses the agent (SSH_AUTH_SOCK)" "open a new terminal window" shell_uses_1p
+advise "op sees 1Password accounts in this terminal" "System Settings › Privacy & Security › App Data › turn on this terminal (README: new machine, step 7)" op_sees_accounts
 
 section "GitHub and signing"
 check "gh is logged in" "gh auth login -s admin:ssh_signing_key" gh auth status -h github.com

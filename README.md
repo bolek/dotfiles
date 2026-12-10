@@ -101,6 +101,20 @@ Do these steps only on a work machine:
 4. Open iTerm one time, then quit it. In Terminal, run `~/.dotfiles/iterm/install.sh`.
    It sets the key bindings of the default iTerm profile. `dot` set the global
    key bindings and the hotkey before, but the profile did not exist yet.
+5. Let iTerm read the data of other apps. If you do not, `op` (and so `pg`)
+   finds no 1Password accounts in iTerm. `op account list` shows nothing.
+   - Go to **System Settings** › **Privacy & Security** › **App Data**, then
+     turn on iTerm. On older macOS, it is under **App Management** or
+     **Files & Folders**.
+   - If iTerm is not in the list, reset the permission. Then run
+     `op account list` in iTerm, and click **Allow** when macOS asks:
+
+     ```sh
+     tccutil reset SystemPolicyAppData com.googlecode.iterm2
+     ```
+
+   - Alternatively, give iTerm **Full Disk Access** (in the same pane). This
+     gives iTerm more access, but it also fixes the problem.
 
 ## keeping up to date
 
