@@ -105,6 +105,18 @@ mise_unused() {
   return 0
 }
 
+# Upgrade every outdated formula and cask except the apps that topic installers
+# add only when missing (claude/install.sh, openai/install.sh). Those update
+# themselves or are left as they are, so brew does not download them again.
+# shellcheck disable=SC2329 # called through step
+brew_upgrade() {
+  brew upgrade --no-ask --formula
+  casks=$(brew outdated --cask --quiet | grep -vxE 'chatgpt|claude|codex')
+  [ -z "$casks" ] && return 0
+  # shellcheck disable=SC2086 # one cask name per word
+  brew upgrade --no-ask --cask $casks
+}
+
 main() {
   started=$(date +%s)
   failed=""
@@ -120,7 +132,7 @@ main() {
   step "brew update" brew update
   step "Brewfiles and topic installers" "$ZSH/script/install"
   # Casks that update themselves (1Password, browsers, Zed, ...) are skipped.
-  step "brew upgrade" brew upgrade --no-ask
+  step "brew upgrade" brew_upgrade
   step "brew cleanup" brew cleanup
   step "not in any Brewfile" report_extras
   step "mise install and upgrade" mise_tools
