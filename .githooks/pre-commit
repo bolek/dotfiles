@@ -8,5 +8,16 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   echo "pre-commit: gitleaks is not installed (brew install gitleaks). Commit stopped."
   exit 1
 fi
+# Commit metadata is public too: only the GitHub noreply address.
+for ident in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  case $(git var "$ident") in
+    *@users.noreply.github.com\>*) ;;
+    *)
+      echo "pre-commit: $ident is not a GitHub noreply address. Run git/install.sh. Commit stopped."
+      exit 1
+      ;;
+  esac
+done
+
 exec gitleaks git --pre-commit --staged --no-banner --redact -v --log-level warn \
   --config "$root/.gitleaks.toml" "$root"

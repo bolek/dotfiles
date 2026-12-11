@@ -10,6 +10,13 @@ title = "dotfiles"
 [extend]
 useDefault = true
 
+# Old history from upstream: Zach Holman's dotfiles and vendored Sublime and
+# Vim plugins. The emails and IPs there (Package Control's cache) are public
+# and not ours. sublime/ and vim/ are no longer in the repo.
+[[allowlists]]
+description = "upstream history"
+paths = ['''^(sublime|vim)/''']
+
 [[rules]]
 id = "work-name"
 description = "Work organization name or domain (belongs in ~/.dotfiles-private)"
@@ -31,4 +38,9 @@ description = "Email address (example.com and GitHub noreply addresses are allow
 regex = '''\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b'''
 [[rules.allowlists]]
 regexTarget = "match"
-regexes = ['''@example\.(com|org|net)$''', '''@users\.noreply\.github\.com$''']
+regexes = [
+  '''@example\.(com|org|net)$''',
+  '''@users\.noreply\.github\.com$''',
+  # upstream authors in old history: git/gitconfig.symlink, bin/git-rank-contributors, zsh/zpreztorc
+  '''^(zach@zachholman\.com|wmorgan-git-wt-add@masanjin\.net|sorin\.ionescu@gmail\.com)$''',
+]
