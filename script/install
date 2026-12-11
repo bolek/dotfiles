@@ -27,3 +27,12 @@ then
   find "profiles/$DOTFILES_PROFILE" -name install.sh |
     while read -r installer; do sh -c "$installer"; done
 fi
+
+# then the private overlay's (each checks DOTFILES_PROFILE itself)
+private="${DOTFILES_PRIVATE:-$HOME/.dotfiles-private}"
+if [ -d "$private" ]
+then
+  export DOTFILES_PROFILE
+  find "$private" -name install.sh -not -path '*/.git/*' |
+    while read -r installer; do sh -c "$installer"; done
+fi
