@@ -1,0 +1,34 @@
+# gitleaks config for this public repo, used by .githooks/pre-commit and
+# .githooks/pre-push. It adds rules for private information to gitleaks'
+# default secret rules (API keys, tokens, private keys, ...).
+#
+# Private work config belongs in ~/.dotfiles-private, secrets in 1Password.
+# To allow a false positive, add `gitleaks:allow` in a comment on that line.
+
+title = "dotfiles"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "work-name"
+description = "Work organization name or domain (belongs in ~/.dotfiles-private)"
+regex = '''(?i)tol[e]mi'''  # [e] so this line does not match itself
+
+[[rules]]
+id = "private-ipv4"
+description = "Private IPv4 address (internal host)"
+regex = '''\b(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b'''
+
+[[rules]]
+id = "aws-account-arn"
+description = "AWS ARN with an account ID"
+regex = '''arn:aws[a-z-]*:[a-z0-9-]+:[a-z0-9-]*:\d{12}:'''
+
+[[rules]]
+id = "email-address"
+description = "Email address (example.com and GitHub noreply addresses are allowed)"
+regex = '''\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''@example\.(com|org|net)$''', '''@users\.noreply\.github\.com$''']

@@ -26,6 +26,7 @@ brew "git-delta"             # pager for git diff/log (git/gitconfig.symlink)
 brew "git-quick-stats"
 brew "shellcheck"
 brew "actionlint"
+brew "gitleaks"              # secret scan in .githooks (pre-commit, pre-push)
 brew "biome"
 
 # media / docs

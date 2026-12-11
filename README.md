@@ -162,7 +162,14 @@ Topic folders. In each:
 | Shared on every machine | topic folders, `Brewfile` |
 | Only on the active profile | `profiles/<profile>/`: `Brewfile`, `*.zsh`, `install.sh`, `claude/settings.json` |
 | Machine-local or secret | `~/.localrc`, `~/.gitconfig.local` (identity and signing key) |
-| Private but versioned | `~/.dotfiles-private/` (separate private repo): its `*.zsh` are loaded and `claude/settings.json` is layered in |
+| Private but versioned | `~/.dotfiles-private/` (separate private repo): its `*.zsh` are loaded, its `install.sh` files are run and `claude/settings.json` is layered in |
+
+This repo is public. Before each commit and push, gitleaks scans the change
+for secrets (keys, tokens) and private information (the work name, private IP
+addresses, email addresses, AWS ARNs). The rules are in `.gitleaks.toml`, the
+hooks in `.githooks/`, and `git/install.sh` turns them on. When a finding stops
+you, move the line to `~/.dotfiles-private` or 1Password. For a false positive,
+add a `gitleaks:allow` comment on that line.
 
 ## AI tools
 

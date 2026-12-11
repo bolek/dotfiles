@@ -1,0 +1,12 @@
+#!/bin/sh
+#
+# Stop a commit that adds a secret or private information. The rules are in
+# .gitleaks.toml. Turned on by git/install.sh (core.hooksPath = .githooks).
+
+root=$(git rev-parse --show-toplevel) || exit 1
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed (brew install gitleaks). Commit stopped."
+  exit 1
+fi
+exec gitleaks git --pre-commit --staged --no-banner --redact -v --log-level warn \
+  --config "$root/.gitleaks.toml" "$root"
