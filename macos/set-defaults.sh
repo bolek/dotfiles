@@ -38,6 +38,12 @@ fdesetup isactive >/dev/null || echo "  ! FileVault is OFF: turn it on in System
 # General UI/UX                                                               #
 ###############################################################################
 
+# Dark mode, not Auto. The defaults keys apply at next login; System Events
+# applies it now (macOS may ask once to let the terminal control System Events)
+defaults write NSGlobalDomain AppleInterfaceStyle -string "Dark"
+defaults delete NSGlobalDomain AppleInterfaceStyleSwitchesAutomatically 2>/dev/null
+osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' >/dev/null 2>&1 || true
+
 # Sidebar icon size: medium
 defaults write NSGlobalDomain NSTableViewDefaultSizeMode -int 2
 
