@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>DefaultProfile</key>
+	<dict>
+		<key>Custom Directory</key>
+		<string>Recycle</string>
+	</dict>
 	<key>DefaultProfileKeyboardMap</key>
 	<dict>
 		<key>0x2a-0x200000</key>

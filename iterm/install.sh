@@ -1,8 +1,9 @@
 #!/bin/sh
 #
-# iTerm key bindings: write iterm/keys.plist into iTerm's settings.
+# iTerm key bindings and default profile settings: write iterm/keys.plist into
+# iTerm's settings.
 #   iterm/install.sh          apply (does nothing when they already match)
-#   iterm/install.sh --save   copy the current iTerm bindings into keys.plist
+#   iterm/install.sh --save   copy the current iTerm settings into keys.plist
 #
 # macOS python3 comes with the Xcode Command Line Tools, which bootstrap needs.
 

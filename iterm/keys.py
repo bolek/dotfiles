@@ -4,8 +4,10 @@
   keys.py save    copy the current iTerm bindings into keys.plist
 
 Synced: the global key map (Settings > Keys > Key Bindings), the key map of
-the default profile (Profiles > Keys), and the hotkey that shows or hides all
-windows. Other iTerm settings are not changed.
+the default profile (Profiles > Keys), the hotkey that shows or hides all
+windows, and the default profile's settings in PROFILE (new tabs, windows and
+panes open in the directory of the current session). Other iTerm settings are
+not changed.
 """
 
 import os
@@ -17,6 +19,9 @@ DOMAIN = "com.googlecode.iterm2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILE = os.path.join(HERE, "keys.plist")
 HOTKEY = ["Hotkey", "HotkeyChar", "HotkeyCode", "HotkeyModifiers", "ClosingHotkeySwitchesSpaces"]
+# Default profile settings. Custom Directory "Recycle" is General > Working
+# Directory > "Reuse previous session's directory".
+PROFILE = ["Custom Directory"]
 
 
 def read_settings():
@@ -38,6 +43,7 @@ def current(settings):
         "GlobalKeyMap": settings.get("GlobalKeyMap", {}),
         "DefaultProfileKeyboardMap": profile.get("Keyboard Map", {}) if profile else None,
         "Hotkey": {k: settings[k] for k in HOTKEY if k in settings},
+        "DefaultProfile": {k: profile[k] for k in PROFILE if k in profile} if profile else None,
     }
 
 
@@ -47,7 +53,13 @@ def save():
         sys.exit("iTerm has no default profile yet: open iTerm once first")
     with open(FILE, "wb") as f:
         plistlib.dump(keys, f, sort_keys=True)
-    print(f"› saved the iTerm key bindings to {FILE}")
+    print(f"› saved the iTerm key bindings and profile settings to {FILE}")
+
+
+def iterm_running():
+    # ps, not pgrep: pgrep does not see iTerm from some sandboxed shells.
+    ps = subprocess.run(["ps", "-axo", "comm"], capture_output=True, text=True).stdout
+    return any(line == "iTerm2" or line.endswith("/MacOS/iTerm2") for line in ps.splitlines())
 
 
 def apply():
@@ -57,10 +69,10 @@ def apply():
     have = current(settings)
     if have == want:
         return
-    if subprocess.run(["pgrep", "-xq", "iTerm2"]).returncode == 0:
-        print("! iTerm key bindings differ from iterm/keys.plist. iTerm saves its own")
+    if iterm_running():
+        print("! iTerm settings differ from iterm/keys.plist. iTerm saves its own")
         print("  settings when it quits, so quit iTerm, then run iterm/install.sh in Terminal.")
-        print("  To keep the current bindings instead: iterm/install.sh --save")
+        print("  To keep the current settings instead: iterm/install.sh --save")
         return
 
     settings["GlobalKeyMap"] = want["GlobalKeyMap"]
@@ -68,10 +80,11 @@ def apply():
     profile = default_profile(settings)
     if profile is not None:
         profile["Keyboard Map"] = want["DefaultProfileKeyboardMap"]
+        profile.update(want.get("DefaultProfile") or {})
     proc = subprocess.run(["defaults", "import", DOMAIN, "-"], input=plistlib.dumps(settings))
     if proc.returncode != 0:
         sys.exit("could not write the iTerm settings")
-    print("› iTerm key bindings: applied from iterm/keys.plist")
+    print("› iTerm key bindings and profile settings: applied from iterm/keys.plist")
     if profile is None:
         print("! iTerm has no default profile yet, so its key map is not set.")
         print("  Open iTerm once, quit it, then run iterm/install.sh again.")
