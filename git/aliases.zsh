@@ -1,4 +1,4 @@
-alias gl='git pull --prune'
+alias gl='git pull --prune --no-rebase --ff-only || git pull --prune --rebase --autostash'
 alias glog="git log --graph --pretty=format:'%Cred%h%Creset %an: %s - %Creset %C(yellow)%d%Creset %Cgreen(%cr)%Creset' --abbrev-commit --date=relative"
 alias gp='git push origin HEAD'
 
