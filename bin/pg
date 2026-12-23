@@ -17,6 +17,11 @@
 # In each item, set host and user. Port and database are optional.
 #   alias field                the short name for pg <name>
 #   tag prod, staging or dev   the ENV column, in red, yellow or green
+#   aws_secret field           ARN of a Secrets Manager secret (an RDS-managed
+#                              master password): pg reads the password from AWS,
+#                              not from the item. Needs a live AWS login.
+#   aws_profile field          the AWS profile that reads aws_secret. Without it,
+#                              pg uses AWS_PROFILE, or else the default profile
 # The databases you connect to most come first (history: ~/.local/state/pg/).
 
 set -euo pipefail
@@ -28,7 +33,7 @@ history=${XDG_STATE_HOME:-$HOME/.local/state}/pg/history
 names=${XDG_STATE_HOME:-$HOME/.local/state}/pg/names
 
 usage() {
-  sed -n '3,20p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,25p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -45,11 +50,44 @@ by_use() {
     { print n[$7] + 0, $0 }' | sort -t $'\t' -k1,1nr -k2,2f | cut -f2-
 }
 
+# from_aws <item json>: if the item has an aws_secret field, print the item with
+# its password replaced by the secret's. RDS rotates these, so 1Password keeps no
+# copy. The secret goes through pipes only, never a command line.
+from_aws() {
+  local json=$1 arn profile login secret
+  arn=$(jq -r '[.fields[] | select(.id == "aws_secret" or .label == "aws_secret") | .value // ""] | first // ""' <<<"$json")
+  if [ -z "$arn" ]; then
+    printf '%s\n' "$json"
+    return
+  fi
+  profile=$(jq -r '[.fields[] | select(.id == "aws_profile" or .label == "aws_profile") | .value // ""] | first // ""' <<<"$json")
+  profile=${profile:-${AWS_PROFILE:-default}}
+  # The region is the fourth part of the ARN: arn:aws:secretsmanager:<region>:...
+  secret=$(aws secretsmanager get-secret-value --profile "$profile" --region "$(cut -d: -f4 <<<"$arn")" \
+    --secret-id "$arn" --query SecretString --output text) || {
+    # An SSO profile and an aws login profile have different login commands.
+    login="aws login"
+    if aws configure get sso_session --profile "$profile" >/dev/null 2>&1 ||
+      aws configure get sso_start_url --profile "$profile" >/dev/null 2>&1; then
+      login="aws sso login"
+    fi
+    echo "pg: cannot read $arn from Secrets Manager with the AWS profile $profile." >&2
+    echo "pg: if the session has expired, run: $login --profile $profile" >&2
+    exit 1
+  }
+  printf '%s\n%s\n' "$secret" "$json" | jq -s '
+    .[0] as $s
+    | if ($s.username // "") != "" and $s.username != ((.[1].fields[] | select(.id == "username") | .value) // "")
+      then error("the secret is for user \($s.username), not the user in this item") else . end
+    | .[1] | .fields |= map(if .id == "password" then .value = $s.password else . end)'
+}
+
 # connect <item id> [psql args...]
 connect() {
   local id=$1 json title conninfo password
   shift
   json=$(op item get "$id" --format json --reveal)
+  json=$(from_aws "$json")
   title=$(jq -r '.title' <<<"$json")
   if [ -n "$env_only" ]; then
     # export lines for eval. An empty field unsets its variable, so a value
